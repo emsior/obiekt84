@@ -36,21 +36,21 @@ Testy rdzenia wołają `step()` w pętli `for`, bez Timera i bez czekania.
 
 ## Przepływ jednego ticka
 
-Kolejność faz jest stała i nigdy nie zależy od Scene Tree:
+Kolejność faz jest stała i nigdy nie zależy od Scene Tree. Aktorów może być wielu (E4a); w każdej fazie przetwarzamy ich w kolejności ID (`guard_01`, `guard_02`…, `intruder_01`…):
 
 1. **Zwiększenie numeru ticka** — dokładnie raz, na początku kroku.
-2. **Ruch intruza** — najwyżej do następnej komórki jawnej trasy.
-3. **Ruch strażnika** — zależny od stanu FSM: `PATROL` idzie po waypointach, `RETURN` wraca do punktu wznowienia, `SUSPICION` i `ALARM` stoją.
-4. **FOV kamery** — pierwsza obserwacja **namierza** intruza (jeden wpis `MARKED`); kamera nie wykrywa.
-5. **FOV strażnika.**
-6. **Aktualizacja FSM** — najpierw strażnik, potem intruz. Przy namierzonym intruzie strażnikowi wystarcza jeden tick widoczności do alarmu.
-7. **Rozstrzygnięcie wyniku terminalnego.**
+2. **Ruch intruzów** — każdy intruz w ruchu najwyżej do następnej komórki swojej trasy; wykryty albo u celu stoi.
+3. **Ruch strażników** — zależny od stanu FSM: `PATROL` idzie po waypointach, `RETURN` wraca do punktu wznowienia, `SUSPICION` i `ALARM` stoją.
+4. **FOV kamery** — per intruz: pierwsza obserwacja **namierza** intruza (jeden wpis `MARKED`; przy kilku intruzach z `:<id_intruza>`); kamera nie wykrywa.
+5. **FOV strażników** — każda para strażnik × intruz, tylko intruzi w ruchu.
+6. **Aktualizacja FSM** — najpierw strażnicy, potem intruzi. Strażnik ma jeden stan ciała i licznik widoczności per intruz; przy namierzonym intruzie wystarcza jeden tick widoczności do alarmu. Intruz jest wykryty, gdy którykolwiek strażnik zgłosił go w tym ticku; strażnik w `ALARM` jest zajęty i nie wykrywa już nikogo.
+7. **Rozstrzygnięcie wyniku terminalnego** — przegrana, gdy którykolwiek intruz dotarł do celu; wygrana, gdy wszyscy są wykryci; inaczej limit ticków.
 8. **Dopisanie zdarzeń do logu** — z bufora zebranego w fazach 2–7, w kolejności powstania.
 9. **Udostępnienie snapshotu** warstwie prezentacji.
 
 **Wykrycie:** wykrywa wyłącznie strażnik (powód `guard_alarm`). Kamera namierza — obniża próg alarmu strażnika z dwóch kolejnych ticków widoczności do jednego. Namierzenie jest jednorazowe, trwa do końca przebiegu i żyje w stanie intruza (`IntruderScript.marked`), w snapshocie jako `intruder_marked`, ale nie w reprezentacji kanonicznej (`docs/DECISIONS.md`, 2026-09-24, L1-C).
 
-**Priorytet zakończenia:** wykrycie wyprzedza sukces. Jeżeli w tym samym ticku intruz dotrze na koniec trasy i zostanie wykryty, wynikiem jest `INTRUDER_DETECTED`.
+**Priorytet zakończenia:** wykrycie wyprzedza sukces tego samego intruza. Jeżeli w tym samym ticku intruz dotrze na koniec trasy i zostanie wykryty, jest wykryty. Przy kilku intruzach ucieczka któregokolwiek to przegrana, nawet jeśli innego wykryto w tym samym ticku (`docs/DECISIONS.md`, 2026-09-24, E4a).
 
 Po osiągnięciu stanu terminalnego `step()` jest bezpiecznym no-op: nie zwiększa ticka, nie zmienia stanu i nie dopisuje zdarzeń.
 
@@ -58,7 +58,7 @@ Po osiągnięciu stanu terminalnego `step()` jest bezpiecznym no-op: nie zwięks
 
 Wszystkie pozycje to `Vector2i`. Kierunek patrzenia to jeden z czterech kierunków kardynalnych. Ruch zmienia pozycję najwyżej o jedną komórkę na tick.
 
-Identyfikatory są stabilne: `guard_01`, `intruder_01`, `camera_01`.
+Identyfikatory są stabilne i wynikają z indeksu: `guard_01`, `guard_02`…, `intruder_01`, `intruder_02`…, `camera_01`. Strażnik nr 1 i intruz nr 1 to pola `guard_*` i `intruder_route` w `ScenarioL0`; kolejni — `extra_guards` i `extra_intruder_routes`. Snapshot kanoniczny ma blok każdego strażnika i każdego intruza w kolejności ID; dla scenariusza 1+1 jest taki sam jak przed E4a.
 
 Siatka 20 × 20 to para liczb w `Grid`, nie 400 node'ów.
 

@@ -6,11 +6,11 @@
 ##
 ## Stała kolejność faz jednego ticka — nigdy nie zależy od Scene Tree:
 ##   1. zwiększenie numeru ticka,
-##   2. ruch intruza,
-##   3. ruch strażnika,
-##   4. FOV kamery,
-##   5. FOV strażnika,
-##   6. aktualizacja FSM (najpierw strażnik, potem intruz),
+##   2. ruch intruzów,
+##   3. ruch strażników,
+##   4. FOV kamery (namierzanie, per intruz),
+##   5. FOV strażników (per para strażnik × intruz),
+##   6. aktualizacja FSM (najpierw strażnicy, potem intruzi),
 ##   7. rozstrzygnięcie wyniku terminalnego,
 ##   8. dopisanie zdarzeń do logu w stabilnej kolejności,
 ##   9. udostępnienie nowego snapshotu warstwie prezentacji.
@@ -18,6 +18,9 @@
 ## Kamera nie wykrywa intruza — namierza go. Wykrywa wyłącznie strażnik: po
 ## namierzeniu wystarcza mu jeden tick widoczności zamiast dwóch
 ## (`docs/DECISIONS.md`, 2026-09-24, L1-C).
+##
+## Aktorów może być wielu (E4a). W każdej fazie przetwarzamy ich w kolejności ID
+## (`guard_01`, `guard_02`…, `intruder_01`…), nigdy w kolejności `Dictionary`.
 class_name Simulation
 extends RefCounted
 
@@ -28,6 +31,8 @@ const SECONDS_PER_TICK := 1.0 / float(TICKS_PER_SECOND)
 const SUBJECT_SIMULATION := "simulation"
 
 const REASON_GUARD_ALARM := "guard_alarm"
+## Powód wpisu MARKED. Przy kilku intruzach dochodzi `:<id_intruza>`.
+const REASON_MARKED := "intruder_in_camera_fov"
 
 var _scenario: ScenarioL0 = null
 var _state: SimulationState = null
@@ -72,44 +77,72 @@ func step() -> void:
 	# Faza 1 — numer ticka rośnie dokładnie raz, na początku kroku.
 	_state.tick += 1
 
-	# Faza 2 — ruch intruza.
-	_state.intruder.advance()
+	# Faza 2 — ruch intruzów, po ID. Wykryty albo u celu stoi (advance() to no-op).
+	for intruder: IntruderScript in _state.intruders:
+		intruder.advance()
 
-	# Faza 3 — ruch strażnika.
-	var reached_waypoint := _state.guard.move_step()
-	if reached_waypoint >= 0:
-		_queue(_state.guard.id, "WAYPOINT_REACHED", "waypoint_%d" % reached_waypoint)
+	# Faza 3 — ruch strażników, po ID.
+	for guard: GuardFsm in _state.guards:
+		var reached_waypoint := guard.move_step()
+		if reached_waypoint >= 0:
+			_queue(guard.id, "WAYPOINT_REACHED", "waypoint_%d" % reached_waypoint)
 
-	# Faza 4 — FOV kamery. Pierwsza obserwacja namierza intruza; kamera sama
-	# nie kończy nocy. Namierzenie jest jednorazowe i trwa do końca przebiegu.
-	if _state.intruder.state == IntruderScript.STATE_MOVE and not _state.intruder.marked:
+	# Faza 4 — FOV kamery, osobno dla każdego intruza. Pierwsza obserwacja
+	# namierza intruza; kamera sama nie kończy nocy. Namierzenie jest jednorazowe.
+	# Przy kilku intruzach powód wpisu wskazuje, którego namierzono.
+	var single_intruder := _state.intruders.size() == 1
+	for intruder: IntruderScript in _state.intruders:
+		if intruder.state != IntruderScript.STATE_MOVE or intruder.marked:
+			continue
 		var camera_sees := FovCalculator.is_target_visible(
 			_state.camera_position,
 			_state.camera_facing,
 			_state.camera_range,
-			_state.intruder.position)
+			intruder.position)
 		if camera_sees:
-			_state.intruder.marked = true
-			_queue(_state.camera_id, "MARKED", "intruder_in_camera_fov")
+			intruder.marked = true
+			var reason := REASON_MARKED if single_intruder else "%s:%s" % [REASON_MARKED, intruder.id]
+			_queue(_state.camera_id, "MARKED", reason)
 
-	# Faza 5 — FOV strażnika.
-	var guard_sees := FovCalculator.is_target_visible(
-		_state.guard.position,
-		_state.guard.facing,
-		_state.guard.view_range,
-		_state.intruder.position)
+	# Faza 5 — FOV strażników: każda para strażnik × intruz. Liczą się wyłącznie
+	# intruzi w ruchu — wykryty stojący intruz nie jest już celem.
+	var marked: Array[bool] = []
+	for intruder: IntruderScript in _state.intruders:
+		marked.append(intruder.marked)
+	var sightings: Array = []
+	for guard: GuardFsm in _state.guards:
+		var sees: Array[bool] = []
+		for intruder: IntruderScript in _state.intruders:
+			sees.append(intruder.state == IntruderScript.STATE_MOVE and FovCalculator.is_target_visible(
+				guard.position, guard.facing, guard.view_range, intruder.position))
+		sightings.append(sees)
 
-	# Faza 6 — FSM w stabilnej kolejności: najpierw strażnik, potem intruz.
-	for transition: Dictionary in _state.guard.update_state(guard_sees, _state.intruder.marked):
-		_queue(_state.guard.id, String(transition["to"]), String(transition["reason"]))
+	# Faza 6 — FSM w stabilnej kolejności: strażnicy po ID, potem intruzi po ID.
+	# Intruza wykrywa każdy strażnik, który w tym ticku podniósł na niego alarm;
+	# kilku strażników może zająć się tym samym intruzem — wpis DETECTED jest jeden.
+	var detected: Array[bool] = []
+	for intruder: IntruderScript in _state.intruders:
+		detected.append(false)
+	for g in _state.guards.size():
+		var guard := _state.guards[g]
+		var sees: Array[bool] = sightings[g]
+		var result := guard.update_state_multi(sees, marked)
+		for transition: Dictionary in result["transitions"]:
+			_queue(guard.id, String(transition["to"]), String(transition["reason"]))
+		for index: int in result["detected"]:
+			detected[index] = true
 
-	if _state.intruder.state == IntruderScript.STATE_MOVE:
-		if _state.guard.state == GuardFsm.STATE_ALARM:
-			_state.intruder.state = IntruderScript.STATE_DETECTED
-			_queue(_state.intruder.id, IntruderScript.STATE_DETECTED, REASON_GUARD_ALARM)
-		elif _state.intruder.has_reached_route_end():
-			_state.intruder.state = IntruderScript.STATE_SUCCESS
-			_queue(_state.intruder.id, IntruderScript.STATE_SUCCESS, "route_completed")
+	# Wykrycie wyprzedza sukces tego samego intruza w tym samym ticku.
+	for i in _state.intruders.size():
+		var intruder := _state.intruders[i]
+		if intruder.state != IntruderScript.STATE_MOVE:
+			continue
+		if detected[i]:
+			intruder.state = IntruderScript.STATE_DETECTED
+			_queue(intruder.id, IntruderScript.STATE_DETECTED, REASON_GUARD_ALARM)
+		elif intruder.has_reached_route_end():
+			intruder.state = IntruderScript.STATE_SUCCESS
+			_queue(intruder.id, IntruderScript.STATE_SUCCESS, "route_completed")
 
 	# Faza 7 — rozstrzygnięcie wyniku terminalnego.
 	_resolve_outcome()
@@ -156,11 +189,22 @@ func get_last_events(count: int) -> Array[Dictionary]:
 	return _event_log.get_last_entries(count)
 
 
+## Wynik nocy: przegrana, gdy którykolwiek intruz dotarł do celu; wygrana, gdy
+## wszyscy są wykryci; w przeciwnym razie limit ticków. Dla jednego intruza to
+## dokładnie reguła sprzed E4a (`docs/DECISIONS.md`, 2026-09-24, E4a).
 func _resolve_outcome() -> void:
-	if _state.intruder.state == IntruderScript.STATE_DETECTED:
-		_state.outcome = SimulationState.OUTCOME_INTRUDER_DETECTED
-	elif _state.intruder.state == IntruderScript.STATE_SUCCESS:
+	var any_success := false
+	var all_detected := true
+	for intruder: IntruderScript in _state.intruders:
+		if intruder.state == IntruderScript.STATE_SUCCESS:
+			any_success = true
+		if intruder.state != IntruderScript.STATE_DETECTED:
+			all_detected = false
+
+	if any_success:
 		_state.outcome = SimulationState.OUTCOME_INTRUDER_SUCCESS
+	elif all_detected:
+		_state.outcome = SimulationState.OUTCOME_INTRUDER_DETECTED
 	elif _state.tick >= _state.max_ticks:
 		_state.outcome = SimulationState.OUTCOME_TICK_LIMIT
 

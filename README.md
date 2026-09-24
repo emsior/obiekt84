@@ -163,7 +163,7 @@ $env:GODOT_BIN = 'C:\sciezka\do\Godot_v4.7.2-stable_win64_console.exe'
 "%GODOT_BIN%" --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a tests --ignoreHeadlessMode
 ```
 
-Wynik ostatniego uruchomienia: **177 przypadków testowych, 0 błędów, 0 failures, 0 flaky, 0 skipped, 0 orphans, exit code 0.**
+Wynik ostatniego uruchomienia: **198 przypadków testowych, 0 błędów, 0 failures, 0 flaky, 0 skipped, 0 orphans, exit code 0.**
 
 Po dodaniu nowego skryptu z `class_name` (np. `PlanEditor`) trzeba raz odświeżyć cache klas globalnych: `"%GODOT_BIN%" --headless --path . --import`. CI robi ten krok przed testami.
 
@@ -181,8 +181,8 @@ Raporty XML i HTML lądują w `reports/` (katalog ignorowany przez Git).
 
 ### Regresja golden log
 
-`tests/test_l0_golden_log.gd` porównuje bieżące przebiegi z **pięcioma** zatwierdzonymi
-artefaktami — po jednym na każdy terminalny wynik silnika L0 i dwa dla zagadki (od L1-C):
+`tests/test_l0_golden_log.gd` i `tests/test_multi_actor.gd` porównują bieżące przebiegi z **siedmioma** zatwierdzonymi
+artefaktami — po jednym na każdy terminalny wynik silnika L0, dwa dla zagadki (od L1-C) i dwa dla wielu aktorów (od E4a):
 
 | Fixture | Ścieżka | Outcome |
 |---|---|---|
@@ -191,6 +191,8 @@ artefaktami — po jednym na każdy terminalny wynik silnika L0 i dwa dla zagadk
 | `tests/fixtures/l0_tick_limit_golden_log.txt` | wyczerpanie limitu ticków | `TICK_LIMIT`, tick 20 |
 | `tests/fixtures/l0_puzzle_default_golden_log.txt` | plan domyślny przegrywa, strażnik nie widzi intruza | `INTRUDER_SUCCESS`, tick 40 |
 | `tests/fixtures/l0_puzzle_solution_golden_log.txt` | plan referencyjny: kamera namierza, strażnik zatrzymuje | `INTRUDER_DETECTED`, tick 32 |
+| `tests/fixtures/multi_2x2_all_detected_golden_log.txt` | 2 strażników × 2 intruzów: obaj intruzi zatrzymani | `INTRUDER_DETECTED`, tick 38 |
+| `tests/fixtures/multi_2x2_one_escapes_golden_log.txt` | 2 × 2: jeden intruz zatrzymany, drugi ucieka w tym samym ticku | `INTRUDER_SUCCESS`, tick 25 |
 
 Warianty sukcesu i limitu to te same dane z `ScenarioL0.create()` z jednym świadomie
 zmienionym polem (odpowiednio: mniejszy zasięg widzenia strażnika, krótszy `max_ticks`).
@@ -255,6 +257,13 @@ Incydent z `ScenarioL0.create()` kończy się w 38 ticku wykryciem intruza przez
 - Patrol zagadki `(10,4) (16,4) (16,7) (10,7)`: sama kamera nie wygrywa w żadnym z 1420 ustawień (test wyczerpujący), plan referencyjny wymaga jednocześnie zmiany patrolu i kamery.
 - Trzy golden logi L0 bez zmian; dwa golden logi zagadki wymienione świadomie (`docs/DECISIONS.md`, 2026-09-24, L1-C).
 
+## Zakres E4a — rdzeń dla wielu aktorów
+
+- Rdzeń obsługuje N strażników × N intruzów i jedną kamerę; w każdej fazie ticka aktorzy są przetwarzani w kolejności ID (`guard_01`, `guard_02`…). Scenariusz 1+1 daje bajt w bajt ten sam przebieg co wcześniej.
+- Strażnik, który podniósł alarm, zatrzymał intruza i jest zajęty — drugi intruz wymaga drugiego strażnika albo innego ułożenia patrolu.
+- Wynik: przegrana, gdy którykolwiek intruz dotrze do celu; wygrana, gdy wszyscy są wykryci.
+- UI, format poziomu i edytor planu nadal obsługują jednego strażnika i jednego intruza — to kolejne kroki E4 (`docs/DECISIONS.md`, 2026-09-24, E4a).
+
 ## Jak dodać poziom
 
 Poziom to plik JSON w `levels/` (format `format_version: 1`, decyzja: `docs/DECISIONS.md`, 2026-09-24, E7). Wzór — plan domyślny zagadki, `levels/puzzle_01.json`:
@@ -316,7 +325,7 @@ scripts/presentation/ widok poziomu, widok podmiotu, edytor planu, koordynator f
 scripts/ui/          HUD
 scenes/              main.tscn, level_l0.tscn
 tests/               testy GdUnit4
-tests/fixtures/      pięć zatwierdzonych golden logów (trzy wyniki L0, dwa plany zagadki)
+tests/fixtures/      siedem zatwierdzonych golden logów (trzy wyniki L0, dwa plany zagadki, dwa scenariusze 2×2)
 docs/                MVP_L0, ARCHITECTURE, DECISIONS, PLAYTEST
 addons/gdUnit4/      vendorowany plugin w przypiętej wersji 6.2.1
 ```

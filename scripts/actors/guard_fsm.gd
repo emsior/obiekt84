@@ -1,8 +1,14 @@
 ## Domenowa maszyna stanów strażnika wraz z jego deterministycznym ruchem.
 ##
-## Licznik kolejnych ticków widoczności intruza należy do tego stanu domenowego,
-## nie do żadnego node'a. Ruch między waypointami: najpierw oś X, potem oś Y,
-## najwyżej jedna komórka na tick, bez omijania przeszkód.
+## Liczniki kolejnych ticków widoczności — po jednym na intruza, w kolejności ID —
+## należą do tego stanu domenowego, nie do żadnego node'a. Strażnik ma jeden stan
+## ciała (PATROL / SUSPICION / RETURN / ALARM) niezależnie od liczby intruzów.
+## Ruch między waypointami: najpierw oś X, potem oś Y, najwyżej jedna komórka
+## na tick, bez omijania przeszkód.
+##
+## `ALARM` jest terminalny: strażnik zatrzymał intruza (albo kilku wykrytych
+## w tym samym ticku) i jest zajęty — liczniki są zamrożone, nie ma przejść
+## ani kolejnych wykryć (`docs/DECISIONS.md`, 2026-09-24, E4a).
 class_name GuardFsm
 extends RefCounted
 
@@ -29,13 +35,24 @@ var state: String
 var position: Vector2i
 var facing: Vector2i
 var waypoint_index: int
-var visible_streak: int
+## Liczniki kolejnych ticków widoczności, po jednym na intruza (kolejność ID).
+var visible_streaks: Array[int] = []
 var resume_point: Vector2i
 var view_range: int
+
+## Najdłuższa bieżąca seria widoczności. Dla jednego intruza to jego licznik —
+## dokładnie dawne pole `visible_streak`.
+var visible_streak: int:
+	get:
+		var longest := 0
+		for streak: int in visible_streaks:
+			longest = maxi(longest, streak)
+		return longest
 
 var _start_position: Vector2i
 var _start_facing: Vector2i
 var _waypoints: Array[Vector2i] = []
+var _intruder_count: int
 
 
 func _init(
@@ -43,12 +60,14 @@ func _init(
 		p_start: Vector2i,
 		p_facing: Vector2i,
 		p_waypoints: Array[Vector2i],
-		p_view_range: int) -> void:
+		p_view_range: int,
+		p_intruder_count := 1) -> void:
 	id = p_id
 	_start_position = p_start
 	_start_facing = p_facing
 	_waypoints = p_waypoints.duplicate()
 	view_range = p_view_range
+	_intruder_count = p_intruder_count
 	reset()
 
 
@@ -57,7 +76,9 @@ func reset() -> void:
 	position = _start_position
 	facing = _start_facing
 	waypoint_index = 0
-	visible_streak = 0
+	visible_streaks.clear()
+	for i in range(_intruder_count):
+		visible_streaks.append(0)
 	resume_point = _start_position
 
 
@@ -99,51 +120,77 @@ func move_step() -> int:
 			return -1
 
 
-## Faza aktualizacji FSM. Zwraca listę przejść w stabilnej kolejności;
-## każde przejście to {"from": String, "to": String, "reason": String}.
-##
-## [param intruder_marked]: intruz namierzony wcześniej przez kamerę. Wtedy do
-## alarmu wystarcza jeden tick widoczności — pierwsza obserwacja daje w tym samym
-## ticku `SUSPICION`, a zaraz po nim `ALARM`. Strażnik nadal przechodzi przez
-## `SUSPICION`, więc tabela dozwolonych przejść się nie zmienia.
+## Faza aktualizacji FSM dla jednego intruza — nakładka na [method update_state_multi].
+## Zwraca listę przejść; każde to {"from": String, "to": String, "reason": String}.
 func update_state(sees_intruder: bool, intruder_marked := false) -> Array[Dictionary]:
+	var result := update_state_multi([sees_intruder] as Array[bool], [intruder_marked] as Array[bool])
+	return result["transitions"]
+
+
+## Faza aktualizacji FSM. [param sees] i [param marked] mają po jednym elemencie
+## na intruza, w kolejności ID; intruz już wykryty albo u celu ma `sees = false`.
+## Zwraca `{"transitions": Array[Dictionary], "detected": Array[int]}` —
+## przejścia w stabilnej kolejności i indeksy intruzów wykrytych w tym ticku.
+##
+## Namierzony intruz (kamera) wystarcza do alarmu po jednym ticku widoczności —
+## pierwsza obserwacja daje w tym samym ticku `SUSPICION`, a zaraz po nim `ALARM`.
+## Strażnik zawsze przechodzi przez `SUSPICION`, więc tabela przejść się nie zmienia.
+func update_state_multi(sees: Array[bool], marked: Array[bool]) -> Dictionary:
+	assert(sees.size() == _intruder_count and marked.size() == _intruder_count,
+		"update_state_multi: oczekiwano %d intruzów" % _intruder_count)
 	var transitions: Array[Dictionary] = []
-	var alarm_streak := 1 if intruder_marked else ALARM_STREAK
+	var detected: Array[int] = []
+	var sees_any := sees.has(true)
 
 	match state:
 		STATE_PATROL:
-			if sees_intruder:
-				visible_streak = 1
+			if sees_any:
+				_start_streaks(sees)
 				resume_point = position
 				transitions.append(_transition(STATE_SUSPICION, "intruder_visible"))
-				_escalate_if_confirmed(transitions, alarm_streak)
+				_escalate_if_confirmed(transitions, detected, marked)
 		STATE_SUSPICION:
-			if sees_intruder:
-				visible_streak += 1
-				_escalate_if_confirmed(transitions, alarm_streak)
+			if sees_any:
+				for i in visible_streaks.size():
+					visible_streaks[i] = visible_streaks[i] + 1 if sees[i] else 0
+				_escalate_if_confirmed(transitions, detected, marked)
 			else:
-				visible_streak = 0
+				_start_streaks(sees)
 				transitions.append(_transition(STATE_RETURN, "target_lost"))
 		STATE_RETURN:
-			if sees_intruder:
-				visible_streak = 1
+			if sees_any:
+				_start_streaks(sees)
 				resume_point = position
 				transitions.append(_transition(STATE_SUSPICION, "intruder_reacquired"))
-				_escalate_if_confirmed(transitions, alarm_streak)
+				_escalate_if_confirmed(transitions, detected, marked)
 			elif position == resume_point:
 				transitions.append(_transition(STATE_PATROL, "resume_point_reached"))
 		STATE_ALARM:
 			pass
 
-	return transitions
+	return {"transitions": transitions, "detected": detected}
 
 
-## `SUSPICION → ALARM`, gdy strażnik widzi intruza wystarczająco długo. Powód
-## mówi, co przeważyło: dwa kolejne ticki widoczności albo namierzenie z kamery.
-func _escalate_if_confirmed(transitions: Array[Dictionary], alarm_streak: int) -> void:
-	if visible_streak < alarm_streak:
+## Nowa seria obserwacji: 1 dla każdego widocznego intruza, 0 dla pozostałych.
+func _start_streaks(sees: Array[bool]) -> void:
+	for i in visible_streaks.size():
+		visible_streaks[i] = 1 if sees[i] else 0
+
+
+## `SUSPICION → ALARM`, gdy któryś widoczny intruz osiągnął próg: dwa kolejne
+## ticki widoczności albo jeden, gdy jest namierzony. Wykryci są wszyscy, którzy
+## osiągnęli próg w tym ticku (po ID). Powód mówi, co przeważyło dla pierwszego.
+func _escalate_if_confirmed(
+		transitions: Array[Dictionary],
+		detected: Array[int],
+		marked: Array[bool]) -> void:
+	for i in visible_streaks.size():
+		var threshold := 1 if marked[i] else ALARM_STREAK
+		if visible_streaks[i] > 0 and visible_streaks[i] >= threshold:
+			detected.append(i)
+	if detected.is_empty():
 		return
-	var reason := "intruder_visible_consecutive_ticks" if visible_streak >= ALARM_STREAK \
+	var reason := "intruder_visible_consecutive_ticks" if visible_streaks[detected[0]] >= ALARM_STREAK \
 		else "intruder_marked_by_camera"
 	transitions.append(_transition(STATE_ALARM, reason))
 
