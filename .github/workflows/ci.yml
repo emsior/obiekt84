@@ -35,7 +35,10 @@ jobs:
       - name: Import (cache class_name)
         run: godot --headless --path . --import || true
       - name: Testy GdUnit4
-        run: godot --headless --path . -s -d res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests --ignoreHeadlessMode -c
+        # Bez `-d`: z nim błąd skryptu zatrzymuje Godota w debuggerze `debug>` zamiast zakończyć krok
+        # (docs/DECISIONS.md, I1b). `timeout` i `timeout-minutes` to bariery na inne zawieszenia.
+        timeout-minutes: 8
+        run: timeout 300 godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests --ignoreHeadlessMode -c
 
   export-web:
     name: Export Web

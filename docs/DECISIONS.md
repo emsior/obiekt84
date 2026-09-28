@@ -400,3 +400,41 @@ Dane bez zmiany reguły tego nie naprawią: krótszy zasięg kamery nadal daje w
 - Gra nadal ładuje wyłącznie `puzzle_01.json`. Wybór poziomu, rysowanie wielu aktorów i edycja wielu patroli należą do E4c.
 - `PlanEditor.load_level_file` w gałęzi błędu odczytu pliku zwraca dziś dwa klucze. E4c ujednolici go z czterema kluczami `LevelData.parse`, zanim HUD zacznie czytać tytuł.
 - Fabryki `ScenarioL0.create()` i `create_puzzle()` zostają (golden testy).
+
+---
+
+## 2026-09-28 — Krok testów w CI bez `-d`, z limitem czasu (I1b)
+
+**Problem:** krok „Testy GdUnit4” w `.github/workflows/ci.yml` uruchamiał Godota z `-d`. Przy błędzie skryptu `-d` zatrzymuje Godota w debuggerze (`debug>`) zamiast zakończyć proces. Lokalnie w żadnym z trzech zmierzonych przypadków z `-d` (błąd parsowania przy stdin odziedziczonym i przy `</dev/null`, błąd wykonania przy `</dev/null`) proces nie zakończył się sam — uruchomienia ucięto po 90 s. Błąd wykonania w teście nie trafiał do raportu. W CI jedyną granicą był `timeout-minutes: 15` całego joba.
+
+**Pomiary** (lokalnie, Godot 4.7.2, kopia `2aa8616`, każde uruchomienie ucięte `timeout 90`; nie opisują stdin kontenera GitHub):
+
+| wariant | exit | czas | log | wynik |
+|---|---|---|---|---|
+| zielony, `-d`, `</dev/null` | 0 | 9 s | — | 198/198 |
+| zielony, bez `-d`, `</dev/null` | 0 | 10 s | 94 kB | 198/198, 0 orphans |
+| błąd parsowania, `-d`, stdin odziedziczony | 124 | 90 s | 50 kB | jeden prompt `debug>`, proces czeka na wejście |
+| błąd parsowania, `-d`, `</dev/null` | 124 | 91 s | 6,6 MB | 36 081 × `debug>` — EOF nie kończy procesu, pętla |
+| błąd parsowania, bez `-d` | 105 | 4 s | 3 kB | czytelny `Parse Error` z plikiem i linią |
+| błąd wykonania w teście, `-d`, `</dev/null` | 124 | 91 s | 8,2 MB | test nie zaraportowany, pętla `debug>` |
+| błąd wykonania w teście, bez `-d` | 100 | 9 s | 96 kB | 1 error, test `FAILED` z komunikatem |
+
+**Decyzja** (C, 28.09): krok testów w CI bez `-d`, z `timeout 300` i `timeout-minutes: 8`:
+
+```yaml
+timeout-minutes: 8
+run: timeout 300 godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests --ignoreHeadlessMode -c
+```
+
+- **Pierwotną przyczyną jest `-d`.** Bez niego zielony wynik jest identyczny (198/198, 0 orphans), a oba rodzaje błędów kończą krok w kilka sekund z czytelnym raportem.
+- **`</dev/null` odrzucone**, choć przewidywał je plan portfolio. Przy `-d` pogarsza sprawę: zamiast zawieszenia daje pętlę 36 081 × `debug>` i 6,6 MB logu w 91 s. Bez `-d` jest zbędne.
+- **Progi:** `timeout 300` wynika z czasów jobu testów w CI (53 s – 1 min 23 s wg `gh run`), `timeout-minutes: 8` to druga bariera, niezależna od narzędzi w obrazie. `timeout` pochodzi z coreutils. Job `export-web` na tym samym digeście obrazu używa `mkdir` i `mv` z tego samego pakietu i przechodzi na zielono.
+- **Rozjazd z `CLAUDE.md` jest dopuszczalny.** `CLAUDE.md` („Testy z terminala”) podaje nadal komendę lokalną z `-d`, a jej zmiana czeka na decyzję użytkownika. Komenda podstawowa w `README.md` i wpis z 2026-09-21 („Testy headless jako podstawowy tryb walidacji”) już teraz nie używają `-d`, więc CI zgadza się z nimi.
+
+**Weryfikacja na `3794459`** (dokładna linia `run:` z nowego `ci.yml`, `godot` jako plik wykonywalny w `PATH`):
+
+- zielony przebieg w drzewie repo: exit 0, 216/216, 0 errors / failures / flaky / skipped / orphans, 15 s (`report_95`);
+- kopia z celowym błędem parsowania w pliku testu: exit 105 po 5 s, log 3 kB, `Parse Error` z plikiem i linią, 0 × `debug>`;
+- kopia z błędem wykonania w teście: exit 100 po 28 s, log 105 kB, test `FAILED`, podsumowanie 217 przypadków / 1 error, 0 × `debug>`.
+
+W żadnym przypadku limit `timeout 300` nie zadziałał. Pierwszy przebieg CI po pushu sprawdza B (`gh run`): czy krok jest zielony i ile trwa.
