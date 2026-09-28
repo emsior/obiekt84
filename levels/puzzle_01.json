@@ -1,15 +1,21 @@
 {
-  "format_version": 1,
+  "format_version": 2,
+  "title": "Kamera i patrol",
+  "briefing": "Kamera namierza intruza, zatrzymuje go strażnik. Ułóż patrol tak, żeby strażnik go zobaczył.",
   "grid": [20, 20],
-  "guard": {
-    "start": [10, 4],
-    "facing": [1, 0],
-    "view_range": 6,
-    "waypoints": [[10, 4], [16, 4], [16, 7], [10, 7]]
-  },
-  "intruder": {
-    "route_corners": [[18, 18], [1, 18], [1, 12], [18, 12]]
-  },
+  "guards": [
+    {
+      "start": [10, 4],
+      "facing": [1, 0],
+      "view_range": 6,
+      "waypoints": [[10, 4], [16, 4], [16, 7], [10, 7]]
+    }
+  ],
+  "intruders": [
+    {
+      "route_corners": [[18, 18], [1, 18], [1, 12], [18, 12]]
+    }
+  ],
   "camera": {
     "position": [3, 3],
     "facing": [0, 1],

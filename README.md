@@ -163,7 +163,7 @@ $env:GODOT_BIN = 'C:\sciezka\do\Godot_v4.7.2-stable_win64_console.exe'
 "%GODOT_BIN%" --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a tests --ignoreHeadlessMode
 ```
 
-Wynik ostatniego uruchomienia: **198 przypadków testowych, 0 błędów, 0 failures, 0 flaky, 0 skipped, 0 orphans, exit code 0.**
+Wynik ostatniego uruchomienia: **216 przypadków testowych, 0 błędów, 0 failures, 0 flaky, 0 skipped, 0 orphans, exit code 0.**
 
 Po dodaniu nowego skryptu z `class_name` (np. `PlanEditor`) trzeba raz odświeżyć cache klas globalnych: `"%GODOT_BIN%" --headless --path . --import`. CI robi ten krok przed testami.
 
@@ -181,8 +181,8 @@ Raporty XML i HTML lądują w `reports/` (katalog ignorowany przez Git).
 
 ### Regresja golden log
 
-`tests/test_l0_golden_log.gd` i `tests/test_multi_actor.gd` porównują bieżące przebiegi z **siedmioma** zatwierdzonymi
-artefaktami — po jednym na każdy terminalny wynik silnika L0, dwa dla zagadki (od L1-C) i dwa dla wielu aktorów (od E4a):
+`tests/test_l0_golden_log.gd`, `tests/test_multi_actor.gd` i `tests/test_level_l1.gd` porównują bieżące przebiegi z **dziewięcioma** zatwierdzonymi
+artefaktami — po jednym na każdy terminalny wynik silnika L0, dwa dla zagadki (od L1-C), dwa dla wielu aktorów (od E4a) i dwa dla poziomu L1 (od E4b):
 
 | Fixture | Ścieżka | Outcome |
 |---|---|---|
@@ -193,6 +193,8 @@ artefaktami — po jednym na każdy terminalny wynik silnika L0, dwa dla zagadki
 | `tests/fixtures/l0_puzzle_solution_golden_log.txt` | plan referencyjny: kamera namierza, strażnik zatrzymuje | `INTRUDER_DETECTED`, tick 32 |
 | `tests/fixtures/multi_2x2_all_detected_golden_log.txt` | 2 strażników × 2 intruzów: obaj intruzi zatrzymani | `INTRUDER_DETECTED`, tick 38 |
 | `tests/fixtures/multi_2x2_one_escapes_golden_log.txt` | 2 × 2: jeden intruz zatrzymany, drugi ucieka w tym samym ticku | `INTRUDER_SUCCESS`, tick 25 |
+| `tests/fixtures/l1_sync_default_golden_log.txt` | L1, plan domyślny: obaj strażnicy zatrzymują pierwszego intruza, drugi ucieka | `INTRUDER_SUCCESS`, tick 42 |
+| `tests/fixtures/l1_sync_solution_golden_log.txt` | L1, rozwiązanie R3: patrol strażnika 2 przestawiony + kamera `(3,10)` w dół | `INTRUDER_DETECTED`, tick 36 |
 
 Warianty sukcesu i limitu to te same dane z `ScenarioL0.create()` z jednym świadomie
 zmienionym polem (odpowiednio: mniejszy zasięg widzenia strażnika, krótszy `max_ticks`).
@@ -264,23 +266,45 @@ Incydent z `ScenarioL0.create()` kończy się w 38 ticku wykryciem intruza przez
 - Wynik: przegrana, gdy którykolwiek intruz dotrze do celu; wygrana, gdy wszyscy są wykryci.
 - UI, format poziomu i edytor planu nadal obsługują jednego strażnika i jednego intruza — to kolejne kroki E4 (`docs/DECISIONS.md`, 2026-09-24, E4a).
 
+## Zakres E4b — format poziomu v2 i poziom L1
+
+- Format `format_version: 2`: listy `guards` i `intruders`, tytuł i opis poziomu. Format 1 jest dalej wczytywany (`levels/l0_incident.json`), zagadka `levels/puzzle_01.json` przeszła na v2 bez zmiany danych.
+- Poziom L1 „Synchronizacja” (`levels/l1_synchronizacja.json`): dwóch strażników, dwóch intruzów na tej samej drodze, jedna kamera. W planie domyślnym obaj strażnicy zatrzymują pierwszego intruza w tym samym ticku, a drugi dochodzi do celu. Trzy rozwiązania referencyjne, jedno „prawie dobre” i przestrzeń planów (914 z 3184 przesunięć jednego węzła wygrywa, sama kamera 0 z 1396) pilnuje `tests/test_level_l1.gd`.
+- Tempo intruza wynika z długości trasy — format nie ma postoju (`docs/DECISIONS.md`, 2026-09-28, E4b).
+- Gra ładuje nadal tylko zagadkę; wybór poziomu i edycja wielu patroli to E4c.
+
 ## Jak dodać poziom
 
-Poziom to plik JSON w `levels/` (format `format_version: 1`, decyzja: `docs/DECISIONS.md`, 2026-09-24, E7). Wzór — plan domyślny zagadki, `levels/puzzle_01.json`:
+Poziom to plik JSON w `levels/` (format `format_version: 2`; decyzje: `docs/DECISIONS.md`, 2026-09-24, E7 i 2026-09-28, E4b). Wzór — poziom L1, `levels/l1_synchronizacja.json`:
 
 ```json
 {
-  "format_version": 1,
+  "format_version": 2,
+  "title": "Synchronizacja",
+  "briefing": "Dwaj intruzi idą tą samą drogą, drugi 14 ticków za pierwszym. Strażnik po alarmie jest zajęty.",
   "grid": [20, 20],
-  "guard": {
-    "start": [10, 4],
-    "facing": [1, 0],
-    "view_range": 6,
-    "waypoints": [[10, 4], [16, 4], [16, 7], [10, 7]]
-  },
-  "intruder": {
-    "route_corners": [[18, 18], [1, 18], [1, 12], [18, 12]]
-  },
+  "guards": [
+    {
+      "start": [12, 8],
+      "facing": [1, 0],
+      "view_range": 4,
+      "waypoints": [[12, 8], [16, 8], [16, 11], [12, 11]]
+    },
+    {
+      "start": [13, 9],
+      "facing": [1, 0],
+      "view_range": 4,
+      "waypoints": [[13, 9], [17, 9], [17, 12], [13, 12]]
+    }
+  ],
+  "intruders": [
+    {
+      "route_corners": [[0, 14], [10, 14], [10, 5], [19, 5]]
+    },
+    {
+      "route_corners": [[9, 19], [0, 19], [0, 14], [10, 14], [10, 5], [19, 5]]
+    }
+  ],
   "camera": {
     "position": [3, 3],
     "facing": [0, 1],
@@ -291,10 +315,13 @@ Poziom to plik JSON w `levels/` (format `format_version: 1`, decyzja: `docs/DECI
 ```
 
 - Współrzędne i rozmiary to `[x, y]` z liczbami całkowitymi; kierunki (`facing`) wyłącznie kardynalne: `[1, 0]`, `[-1, 0]`, `[0, 1]`, `[0, -1]`.
-- `guard.start` musi być równy pierwszemu z **dokładnie czterech** `waypoints`.
-- `intruder.route_corners` to narożniki trasy; kolejne narożniki muszą leżeć w jednej osi, a trasa między nimi rozwija się komórka po komórce.
-- Kamera nie może stać na trasie intruza ani na węźle patrolu.
-- Zestaw pól jest zamknięty: brakujące albo nieznane pole, liczba niecałkowita czy zły typ odrzucają cały plik z komunikatem wskazującym pole. `LevelData.parse(text)` zwraca `{scenario, problems}`.
+- `guards` i `intruders` to niepuste listy. Pierwszy element to `guard_01` / `intruder_01`, kolejne dostają kolejne numery. Komunikaty `ScenarioL0.validate()` nazywają strażnika `guards[k]` z pliku `extra_guards[k-1]`, a trasę `intruders[k]` — `extra_intruder_routes[k-1]`.
+- `start` każdego strażnika musi być równy pierwszemu z **dokładnie czterech** `waypoints`.
+- `route_corners` to narożniki trasy. Kolejne narożniki muszą leżeć w jednej osi i się różnić, a trasa między nimi rozwija się komórka po komórce. Postoju nie ma: późniejsze przyjście intruza daje dłuższa trasa.
+- Kamera nie może stać na żadnej trasie intruza ani na żadnym węźle patrolu.
+- `title` i `briefing` to niepusty tekst dla gracza.
+- Zestaw pól jest zamknięty: brakujące albo nieznane pole, liczba niecałkowita czy zły typ odrzucają cały plik z komunikatem wskazującym pole. `LevelData.parse(text)` zwraca `{scenario, problems, title, briefing}`.
+- Format 1 (jeden `guard` i jeden `intruder`, bez tytułu) jest dalej wczytywany — przykład: `levels/l0_incident.json`.
 - Wyjątek: zduplikowany klucz w obiekcie JSON nie jest wykrywany — parser JSON Godota bierze ostatnią wartość. Każde pole wpisuj raz.
 
 Sprawdzenie nowego pliku bez uruchamiania gry — w teście GdUnit4 albo skrypcie:
@@ -304,7 +331,7 @@ var result := LevelData.parse(FileAccess.get_file_as_string("res://levels/moj_po
 print(result["problems"])   # pusta lista = poziom poprawny
 ```
 
-Edytor planu wczytuje dziś wyłącznie `levels/puzzle_01.json`; wybór poziomu w UI należy do kolejnego etapu (E4). Pliki `levels/*.json` trafiają do buildu Web bez zmian w presecie eksportu.
+Edytor planu wczytuje dziś wyłącznie `levels/puzzle_01.json`; wybór poziomu w UI należy do kolejnego etapu (E4c). Pliki `levels/*.json` trafiają do buildu Web bez zmian w presecie eksportu.
 
 ## Świadome ograniczenia tej iteracji
 
@@ -318,14 +345,14 @@ Edytor planu wczytuje dziś wyłącznie `levels/puzzle_01.json`; wybór poziomu 
 ## Struktura
 
 ```text
-levels/              poziomy jako dane (JSON, format_version 1)
+levels/              poziomy jako dane (JSON, format_version 2; l0_incident.json w formacie 1)
 scripts/core/        rdzeń domenowy (RefCounted, zero node'ów), w tym parser poziomu
 scripts/actors/      FSM strażnika i intruza, kalkulator FOV
 scripts/presentation/ widok poziomu, widok podmiotu, edytor planu, koordynator faz i czasu
 scripts/ui/          HUD
 scenes/              main.tscn, level_l0.tscn
 tests/               testy GdUnit4
-tests/fixtures/      siedem zatwierdzonych golden logów (trzy wyniki L0, dwa plany zagadki, dwa scenariusze 2×2)
+tests/fixtures/      dziewięć zatwierdzonych golden logów (trzy wyniki L0, dwa plany zagadki, dwa scenariusze 2×2, dwa plany L1)
 docs/                MVP_L0, ARCHITECTURE, DECISIONS, PLAYTEST
 addons/gdUnit4/      vendorowany plugin w przypiętej wersji 6.2.1
 ```

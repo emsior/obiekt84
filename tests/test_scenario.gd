@@ -42,8 +42,12 @@ func test_default_scenario_is_valid() -> void:
 ## Plan domyślny fazy planowania musi dać się uruchomić bez żadnej poprawki.
 func test_puzzle_scenario_is_valid() -> void:
 	var scenario := ScenarioL0.create_puzzle()
-	assert_bool(scenario.is_valid()) 		.append_failure_message("scenariusz zagadki ma problemy: %s" % _problems_text(scenario)) 		.is_true()
-	assert_vector(scenario.guard_start) 		.append_failure_message("straznik zagadki nie startuje na pierwszym waypoincie") 		.is_equal(scenario.guard_waypoints[0])
+	assert_bool(scenario.is_valid()) \
+		.append_failure_message("scenariusz zagadki ma problemy: %s" % _problems_text(scenario)) \
+		.is_true()
+	assert_vector(scenario.guard_start) \
+		.append_failure_message("straznik zagadki nie startuje na pierwszym waypoincie") \
+		.is_equal(scenario.guard_waypoints[0])
 
 
 ## Zagadka różni się od `create()` wyłącznie patrolem: te same wymiary, trasa,
@@ -56,10 +60,14 @@ func test_puzzle_differs_from_default_only_in_patrol() -> void:
 	for name: String in _script_property_names(puzzle):
 		if PUZZLE_CHANGED_FIELDS.has(name):
 			continue
-		assert_bool(puzzle.get(name) == default.get(name)) 			.append_failure_message("zagadka zmienia pole '%s': %s zamiast %s" % [
-				name, str(puzzle.get(name)), str(default.get(name))]) 			.is_true()
+		assert_bool(puzzle.get(name) == default.get(name)) \
+			.append_failure_message("zagadka zmienia pole '%s': %s zamiast %s" % [
+				name, str(puzzle.get(name)), str(default.get(name))]) \
+			.is_true()
 
-	assert_bool(puzzle.guard_waypoints == default.guard_waypoints) 		.append_failure_message("zagadka ma ten sam patrol co create() - nie byloby czego poprawiac") 		.is_false()
+	assert_bool(puzzle.guard_waypoints == default.guard_waypoints) \
+		.append_failure_message("zagadka ma ten sam patrol co create() - nie byloby czego poprawiac") \
+		.is_false()
 
 
 ## Warianty golden logów powstają przez zmianę jednej wartości domyślnego scenariusza.
@@ -176,7 +184,9 @@ func test_guard_start_different_from_first_waypoint_is_reported() -> void:
 	scenario.guard_start = scenario.guard_waypoints[1]
 
 	assert_bool(scenario.is_valid()).is_false()
-	assert_str(_problems_text(scenario)) 		.append_failure_message("rozjazd startu i pierwszego waypointu nie zostal zgloszony") 		.contains("guard_start")
+	assert_str(_problems_text(scenario)) \
+		.append_failure_message("rozjazd startu i pierwszego waypointu nie zostal zgloszony") \
+		.contains("guard_start")
 
 
 ## Pusta lista waypointów ma własny komunikat — reguła startu nie może się
@@ -186,7 +196,9 @@ func test_guard_start_rule_skips_empty_waypoints() -> void:
 	scenario.guard_waypoints = [] as Array[Vector2i]
 
 	var problems := scenario.validate()
-	assert_int(problems.size()) 		.append_failure_message("pusta lista waypointow powinna dac jeden komunikat: %s" % _problems_text(scenario)) 		.is_equal(1)
+	assert_int(problems.size()) \
+		.append_failure_message("pusta lista waypointow powinna dac jeden komunikat: %s" % _problems_text(scenario)) \
+		.is_equal(1)
 	assert_str(problems[0]).contains("guard_waypoints")
 
 
@@ -195,7 +207,9 @@ func test_camera_on_intruder_route_is_reported() -> void:
 	scenario.camera_position = scenario.intruder_route[5]
 
 	assert_bool(scenario.is_valid()).is_false()
-	assert_str(_problems_text(scenario)) 		.append_failure_message("kamera na trasie intruza nie zostala zgloszona") 		.contains("intruder_route[5]")
+	assert_str(_problems_text(scenario)) \
+		.append_failure_message("kamera na trasie intruza nie zostala zgloszona") \
+		.contains("intruder_route[5]")
 
 
 func test_camera_on_waypoint_is_reported() -> void:
@@ -203,7 +217,9 @@ func test_camera_on_waypoint_is_reported() -> void:
 	scenario.camera_position = scenario.guard_waypoints[2]
 
 	assert_bool(scenario.is_valid()).is_false()
-	assert_str(_problems_text(scenario)) 		.append_failure_message("kamera na waypoincie nie zostala zgloszona") 		.contains("guard_waypoints[2]")
+	assert_str(_problems_text(scenario)) \
+		.append_failure_message("kamera na waypoincie nie zostala zgloszona") \
+		.contains("guard_waypoints[2]")
 
 
 ## Przy zerowej siatce walidacja kończy się na wymiarach — dalsze kontrole

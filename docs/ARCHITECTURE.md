@@ -99,12 +99,16 @@ levels/puzzle_01.json ──FileAccess──▶ PlanEditor.load_level_file ─�
                                                                           Simulation.initialize(draft.duplicate_data())
 ```
 
-`LevelData.parse(text)` zwraca `{scenario, problems}`. Parser sprawdza strukturę pliku (zamknięty zestaw kluczy,
-typy, liczby całkowite, dokładnie 4 węzły, narożniki trasy w jednej osi), rozwija trasę `ScenarioL0._build_route()`
-i na końcu woła `ScenarioL0.validate()`. Scenariusz istnieje tylko przy pustej liście problemów. Rdzeń nie wie,
-skąd przyszedł tekst: nie ma w nim `FileAccess`. Przy problemach edytor zgłasza `push_error` i bierze te same dane
-z `ScenarioL0.create_puzzle()`. Równoważność pliku i kodu pilnuje `tests/test_level_data.gd`
-(`docs/DECISIONS.md`, 2026-09-24, E7).
+`LevelData.parse(text)` zwraca `{scenario, problems, title, briefing}` — te same cztery klucze na każdej ścieżce.
+Najpierw czyta `format_version` (1 albo 2; inna wartość to jeden problem i koniec), potem sprawdza strukturę pliku
+(zamknięty zestaw kluczy, typy, liczby całkowite, dokładnie 4 węzły, narożniki trasy w jednej osi i różne od
+poprzedniego), rozwija trasy `ScenarioL0._build_route()` i na końcu woła `ScenarioL0.validate()`. Format 2 ma listy
+`guards` i `intruders`: element 0 to pola aktora nr 1, kolejne trafiają do `extra_guards` / `extra_intruder_routes`.
+`title` i `briefing` to dane prezentacji — są w wyniku parsera, nie w `ScenarioL0` ani w snapshocie.
+Scenariusz istnieje tylko przy pustej liście problemów. Rdzeń nie wie, skąd przyszedł tekst: nie ma w nim
+`FileAccess`. Przy problemach edytor zgłasza `push_error` i bierze te same dane z `ScenarioL0.create_puzzle()`.
+Równoważność pliku i kodu pilnuje `tests/test_level_data.gd`, projekt poziomu L1 — `tests/test_level_l1.gd`
+(`docs/DECISIONS.md`, 2026-09-24, E7 i 2026-09-28, E4b).
 
 ## Matematyczne FOV
 

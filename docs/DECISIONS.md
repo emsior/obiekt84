@@ -323,9 +323,80 @@ Dane bez zmiany reguły tego nie naprawią: krótszy zasięg kamery nadal daje w
 
 **Dowody:**
 
-- **Równoważność 1+1** (sonda na silniku, ten sam skrypt na `4211255` i na E4a, porównanie po każdym ticku od 0: log kanoniczny, snapshot kanoniczny i wszystkie klucze `to_snapshot()` sprzed E4a): 4610 przebiegów, 174 020 porównanych ticków, **0 różnic**. Zbiór: `create()`, trzy warianty, `max_ticks = 38`, zagadka, rozwiązanie, 1420 ustawień kamery × patrol zagadki, 1592 przesunięcia węzła × kamera domyślna i × kamera rozwiązania. Ścieżki FSM w zbiorze: `SUSPICION → RETURN` w 452 przebiegach, `ALARM` po 2 tickach w 847, `ALARM` po namierzeniu w 385.
+- **Równoważność 1+1** (sonda na silniku, ten sam skrypt na `4211255` i na E4a, porównanie po każdym ticku od 0: log kanoniczny, snapshot kanoniczny i wszystkie klucze `to_snapshot()` sprzed E4a): 4610 przebiegów, 174 020 porównanych ticków, **0 różnic**. Zbiór: `create()` (wariant wykrycia), `create()` z `guard_view_range = 4` (wariant sukcesu), `create()` z `max_ticks = 20` (wariant limitu), `create()` z `max_ticks = 38` (remis wykrycia z limitem), zagadka, rozwiązanie, 1420 ustawień kamery × patrol zagadki, 1592 przesunięcia węzła × kamera domyślna i × kamera rozwiązania. Ścieżki FSM w zbiorze: `SUSPICION → RETURN` w 452 przebiegach, `ALARM` po 2 tickach w 847, `ALARM` po namierzeniu w 385.
 - **5 istniejących golden logów i wszystkie istniejące testy bez zmian** (`git diff 4211255` pusty).
 - **Dwa nowe golden logi** (dodane, nie zmienione), wygenerowane silnikiem i zgodne bajt w bajt z niezależną repliką reguł w Pythonie: `tests/fixtures/multi_2x2_all_detected_golden_log.txt` — patrol L0 + drugi strażnik na górnym prostokącie, kamera `(3,3)` w górę; `guard_02` zatrzymuje namierzonego `intruder_02` w 18 ticku, `guard_01` zatrzymuje `intruder_01` w 38 → `INTRUDER_DETECTED`, tick 38. `tests/fixtures/multi_2x2_one_escapes_golden_log.txt` — drugi strażnik po lewej; łapie `intruder_01` w 25 ticku, w tym samym ticku namierzony `intruder_02` dochodzi do celu → `INTRUDER_SUCCESS`, tick 25. Replika odtwarza też bajt w bajt wszystkie 5 wcześniejszych fixture'ów.
 - **Mutacje:** strażnik w `ALARM` dalej wykrywa → 5 failures w 3 testach; „którykolwiek wykryty = wygrana” → 11 failures w 6 testach.
 
 **Konsekwencje:** 21 nowych testów w `tests/test_multi_actor.gd` (198 łącznie). Dane scenariuszy 2×2 są zapisane jawnie w teście — `ScenarioL0` nie dostał nowej fabryki. Powody przejść strażnika (`intruder_visible`, …) nie zawierają ID intruza; kogo zatrzymano, mówi wpis `DETECTED`.
+
+---
+
+## 2026-09-28 — Format poziomu v2 i poziom L1 „Synchronizacja” (E4b)
+
+**Kontekst:** 28.09 użytkownik zdecydował, że projekt zamykamy jako grę do portfolio. Zakres: trzy poziomy na istniejących mechanikach, termin 12.10. E4b jest pierwszą z pięciu iteracji tego planu. Plan etapu zatwierdził C z warunkami W1–W7.
+
+**Decyzja — format v2** (`scripts/core/level_data.gd`):
+
+- **D1 — schemat.** Pola: `format_version: 2`, `title`, `briefing`, `grid`, `guards` (niepusta lista obiektów `start/facing/view_range/waypoints` — dokładnie 4 węzły), `intruders` (niepusta lista obiektów `route_corners`), `camera`, `max_ticks`. Zestaw kluczy jest zamknięty jak w v1, a ścieżki błędów mają postać `guards[1].waypoints` i `intruders[0].route_corners[2]`.
+  - Mapowanie na `ScenarioL0` bez zmian w klasie: element 0 listy → pola aktora nr 1 (`guard_*`, `intruder_route`), kolejne → `extra_guards` (przez `ScenarioL0.make_guard()`) i `extra_intruder_routes`.
+  - `validate()` nazywa strażnika `guards[k]` z pliku `extra_guards[k-1]`.
+  - `title` i `briefing` to niepusty tekst i dana prezentacji: zwraca je wynik `LevelData.parse`, nie scenariusz ani snapshot.
+- **D2 — wersja i kształt wyniku.** `format_version` jest czytany pierwszy.
+  - Brak, zły typ albo wartość spoza {1, 2} to dokładnie jeden problem i koniec parsowania, bo bez wersji nie wiadomo, które pola sprawdzać.
+  - `LevelData.parse` na każdej ścieżce (pusty tekst, zły JSON, korzeń nie-obiekt, zła wersja, błąd, sukces) zwraca te same cztery klucze: `scenario`, `problems`, `title`, `briefing`. `title` i `briefing` są niepuste tylko dla poprawnego pliku v2.
+  - Czytniki strażnika, intruza i kamery są wspólne dla v1 i v2, więc komunikaty o polach v1 są identyczne jak przed E4b. Zmieniły się dwie rzeczy: komunikat o nieobsługiwanej wersji (teraz „obsługiwane: 1, 2”) i to, że problem z wersją jest jedynym zgłaszanym problemem.
+- **D3 — pliki.**
+  - `levels/puzzle_01.json` przeszedł na v2: te same dane, tytuł „Kamera i patrol”. Równoważność v1 → v2 pilnują istniejące testy: plik ≡ `ScenarioL0.create_puzzle()` pole po polu i przebieg z pliku bajt w bajt równy `l0_puzzle_default_golden_log.txt`.
+  - `levels/l0_incident.json` zostaje w v1 jako regresja parsera v1. Testy błędów v1 psują teraz jego słownik zamiast słownika zagadki.
+- **D4 — tempo intruza (D8 z E4a): bez mechaniki czekania.**
+  - Opóźnienie wyrażamy geometrią trasy. W L1 intruz 2 startuje dalej i wchodzi na wspólną drogę 14 ticków po intruzie 1.
+  - Format pozwala też „czekać” wahadłem, czyli ruchem tam i z powrotem (`_late_route` w `tests/test_multi_actor.gd`).
+  - Rdzeń i kontrakt trasy bez zmian: `validate()` dalej odrzuca krok `(0,0)`.
+  - **Nowa reguła parsera (v1 i v2):** dwa kolejne takie same narożniki to błąd `…route_corners[i]: (x,y) powtórzony — odcinek zerowy`. Wcześniej `_build_route` po cichu go pomijał, a autor mógł go wziąć za postój. Żaden plik w repo nie miał powtórzonego narożnika.
+  - **Powrót do tematu:** dopiero poziom, którego nie da się zbudować bez postoju w miejscu. Wtedy potrzebny jest osobny wpis i zmiana reguły kroku w `validate()`.
+- **Napięcie z `CLAUDE.md` („Priorytet: L0, nie architektura pod przyszłe poziomy”):** L1 jest w zakresie z decyzji użytkownika z 28.09, a v2 to najmniejszy format, który go opisuje. Rozstrzygnięcie jak przy L1-D; lista „poza zakresem” jest nietknięta.
+
+**Poziom L1 „Synchronizacja”** (`levels/l1_synchronizacja.json`):
+
+- Dane: 2 strażników (zasięg 4), 2 intruzów, kamera `(3,3)` w dół jak w L0. W planie domyślnym kamera nie widzi żadnej trasy.
+  - Patrole: `(12,8) (16,8) (16,11) (12,11)` oraz `(13,9) (17,9) (17,12) (13,12)`.
+  - Trasy: `(0,14) (10,14) (10,5) (19,5)` — 29 komórek; `(9,19) (0,19) (0,14) (10,14) (10,5) (19,5)` — 43 komórki.
+- **Lekcja:** w planie domyślnym obaj strażnicy zatrzymują `intruder_01` w tym samym, 12 ticku (`ALARM` × 2) i obaj są zajęci (E4a, D4). `intruder_02` dochodzi do celu w 42 ticku. Trzeba przestawić patrol w czasie albo użyć kamery.
+- Przebiegi (testy `tests/test_level_l1.gd` na silniku):
+
+| Plan | Wynik |
+|---|---|
+| domyślny | `INTRUDER_SUCCESS`, tick 42; `intruder_01` wykryty, `intruder_02` u celu |
+| R1: węzeł 2 strażnika 2 `(17,9)` → `(17,8)` | `INTRUDER_DETECTED`, tick 40 |
+| R2: węzeł 3 strażnika 1 `(16,11)` → `(16,10)` | `INTRUDER_DETECTED`, tick 27 |
+| „prawie dobre”: węzeł 2 strażnika 2 → `(17,7)`, o komórkę dalej niż w R1 | `INTRUDER_SUCCESS`, tick 42 |
+| R3: „prawie dobre” + kamera `(3,10)` w dół | `INTRUDER_DETECTED`, tick 36 |
+| kamera `(3,10)` w dół, patrole domyślne | `INTRUDER_SUCCESS`, tick 42 — obaj strażnicy dalej łapią `intruder_01` |
+
+- **„Prawie dobre” rozpoznajemy po sygnaturze:** strażnik 2 `SUSPICION` w 36 ticku, `RETURN target_lost` w 37. Przegrana w 42 ticku to ten sam tick co w planie domyślnym, czyli koniec trasy `intruder_02`. W R3 ten sam jeden tick widoczności w 36 wystarcza, bo intruz jest namierzony (`ALARM intruder_marked_by_camera`).
+- **Przestrzeń planów** (testy wyczerpujące na silniku; plany odrzucane przez `validate()` są pominięte):
+  - przesunięcie jednego węzła jednego strażnika na dowolną komórkę: **914 z 3184 wygrywa (28,7%)**. Wygrane wg węzła: strażnik 1 — 119/188/151/44, strażnik 2 — 184/111/93/24. Dla porównania ta sama miara dla zagadki L0: 537/1592 (33,7%, replika);
+  - sama kamera przy patrolach domyślnych: **0 z 1396** ustawień wygrywa;
+  - informacyjnie, poza testami: w losowej próbce 300 przegrywających planów z jednym przesuniętym węzłem (replika, ziarno 7) 60 ratuje jakieś ustawienie kamery.
+- **Źródło liczb:** najpierw niezależna replika reguł w Pythonie. Odtwarza bajt w bajt wszystkie 7 wcześniejszych golden logów (sprawdzenie C, 28.09). Potem ten sam wynik na silniku w testach.
+
+**Dowody:**
+
+- Dwa nowe golden logi, wygenerowane silnikiem i zgodne bajt w bajt (pełny tekst) z repliką:
+  - `tests/fixtures/l1_sync_default_golden_log.txt` (tick 42);
+  - `tests/fixtures/l1_sync_solution_golden_log.txt` (R3, tick 36).
+- 7 wcześniejszych golden logów bez zmian.
+- Pełne GdUnit4: 216/216, 0 errors / failures / flaky / skipped / orphans, exit 0. W przebiegu bramki (`report_94`) testy wyczerpujące trwają 2,0 s (kamera) i 4,5 s (węzły), a cała suita 12,5 s.
+- **Mutacje:**
+  - (a) węzeł 2 strażnika 2 w pliku L1 → `(17,8)`: 13 failures w 6 testach;
+  - (b) parser gubi strażników 2..N: 15 errors i 10 failures w 9 testach;
+  - (c) parser przepuszcza powtórzony narożnik: 4 failures w 1 teście.
+- Poprawka długu z L1-A: 8 instrukcji w `tests/test_scenario.gd` z kontynuacjami zlepionymi w jedną linię wróciło do postaci wielowierszowej. Zmieniło się tylko formatowanie — po usunięciu białych znaków i `\` plik jest identyczny z wersją sprzed zmiany.
+
+**Konsekwencje:**
+
+- 18 nowych testów, 216 łącznie: 9 w `tests/test_level_data.gd`, 9 w `tests/test_level_l1.gd`.
+- Gra nadal ładuje wyłącznie `puzzle_01.json`. Wybór poziomu, rysowanie wielu aktorów i edycja wielu patroli należą do E4c.
+- `PlanEditor.load_level_file` w gałęzi błędu odczytu pliku zwraca dziś dwa klucze. E4c ujednolici go z czterema kluczami `LevelData.parse`, zanim HUD zacznie czytać tytuł.
+- Fabryki `ScenarioL0.create()` i `create_puzzle()` zostają (golden testy).
