@@ -232,7 +232,7 @@ func test_reset_to_puzzle_restores_default_plan() -> void:
 	_drag(editor, PUZZLE_CAMERA, SOLUTION_CAMERA_POSITION)
 	_click(editor, SOLUTION_CAMERA_POSITION)
 
-	editor.reset_to_puzzle()
+	editor.reset_to_default()
 	_assert_same_plan(editor.draft(), ScenarioL0.create_puzzle(), "po R")
 
 
@@ -403,3 +403,159 @@ func test_player_can_turn_loss_into_win_through_editor() -> void:
 	assert_int(_simulation_of(scene).get_tick()).is_equal(SOLUTION_TERMINAL_TICK)
 	assert_str(outcome.text).is_equal("OBIEKT ZABEZPIECZONY  —  tick %d" % SOLUTION_TERMINAL_TICK)
 	assert_that(outcome.get_theme_color("font_color")).is_equal(Hud.COLOR_DEFENDED)
+
+
+# === poziomy i wielu strażników (E4c) =========================================
+
+const SYNC_LEVEL_INDEX := 1
+## Węzły strażnika 2 w L1 (`levels/l1_synchronizacja.json`).
+const SYNC_GUARD_2_WAYPOINT_1 := Vector2i(13, 9)
+const SYNC_GUARD_2_WAYPOINT_2 := Vector2i(17, 9)
+const SYNC_GUARD_1_WAYPOINT_1 := Vector2i(12, 8)
+## R1 z `tests/test_level_l1.gd`: węzeł 2 strażnika 2 o komórkę wyżej.
+const SYNC_R1_CELL := Vector2i(17, 8)
+
+
+func _sync_level_file() -> ScenarioL0:
+	var path := PlanEditor.LEVEL_PATHS[SYNC_LEVEL_INDEX]
+	return LevelData.parse(FileAccess.get_file_as_string(path))["scenario"] as ScenarioL0
+
+
+func _sync_editor() -> PlanEditor:
+	var editor := _new_editor()
+	assert_bool(editor.select_level(SYNC_LEVEL_INDEX)).is_true()
+	return editor
+
+
+## Plan z wieloma strażnikami: te same pola co `_assert_same_plan` plus
+## dodatkowi strażnicy.
+func _assert_same_multi_plan(actual: ScenarioL0, expected: ScenarioL0, label: String) -> void:
+	_assert_same_plan(actual, expected, label)
+	assert_bool(actual.extra_guards == expected.extra_guards) \
+		.append_failure_message("%s: dodatkowi straznicy %s zamiast %s" % [
+			label, str(actual.extra_guards), str(expected.extra_guards)]) \
+		.is_true()
+
+
+func test_level_list_starts_with_default_level() -> void:
+	var editor := _new_editor()
+	assert_str(PlanEditor.DEFAULT_LEVEL_PATH).is_equal(PlanEditor.LEVEL_PATHS[0])
+	assert_int(editor.level_count()).is_equal(PlanEditor.LEVEL_PATHS.size())
+	assert_int(editor.level_index()).is_equal(0)
+	assert_str(editor.level_title()).is_equal("Kamera i patrol")
+	assert_str(editor.level_briefing()).is_not_empty()
+	assert_array(editor.level_titles()).is_equal(["Kamera i patrol", "Synchronizacja"])
+
+
+func test_select_level_loads_level_default_plan() -> void:
+	var editor := _new_editor()
+	var events: Array[String] = []
+	editor.draft_changed.connect(func() -> void: events.append("draft"))
+	editor.level_changed.connect(func() -> void: events.append("level"))
+
+	assert_bool(editor.select_level(SYNC_LEVEL_INDEX)).is_true()
+	assert_int(editor.level_index()).is_equal(SYNC_LEVEL_INDEX)
+	assert_str(editor.level_title()).is_equal("Synchronizacja")
+	assert_str(editor.level_briefing()).starts_with("Dwaj intruzi")
+	assert_array(events).is_equal(["draft", "level"])
+
+	var draft := editor.draft()
+	var level := _sync_level_file()
+	_assert_same_multi_plan(draft, level, "L1 po wyborze")
+	assert_int(draft.guard_count()).is_equal(2)
+	assert_int(draft.intruder_count()).is_equal(2)
+	assert_array(draft.extra_intruder_routes).is_equal(level.extra_intruder_routes)
+
+
+## Zły indeks nie zmienia ani poziomu, ani draftu — gracz dostaje komunikat.
+func test_invalid_level_index_is_rejected_and_keeps_level() -> void:
+	var editor := _sync_editor()
+	var before := editor.draft()
+	var messages: Array[String] = []
+	editor.edit_rejected.connect(func(message: String) -> void: messages.append(message))
+
+	assert_bool(editor.select_level(PlanEditor.LEVEL_PATHS.size())).is_false()
+	assert_bool(editor.select_level(-1)).is_false()
+	assert_int(messages.size()).is_equal(2)
+	assert_str(messages[0]).contains("nie istnieje")
+	assert_int(editor.level_index()).is_equal(SYNC_LEVEL_INDEX)
+	_assert_same_multi_plan(editor.draft(), before, "po zlym indeksie")
+
+
+## Węzeł strażnika 2 zmienia tylko jego patrol; strażnik 1 zostaje.
+func test_second_guard_waypoint_drag_changes_only_second_guard() -> void:
+	var editor := _sync_editor()
+	var before := editor.draft()
+
+	assert_bool(_drag(editor, SYNC_GUARD_2_WAYPOINT_2, SYNC_R1_CELL)).is_true()
+	var draft := editor.draft()
+	var record: Dictionary = draft.extra_guards[0]
+	assert_vector((record["waypoints"] as Array)[1]).is_equal(SYNC_R1_CELL)
+	assert_vector(record["start"]).is_equal(SYNC_GUARD_2_WAYPOINT_1)
+	assert_array(draft.guard_waypoints).is_equal(before.guard_waypoints)
+	assert_vector(draft.guard_start).is_equal(before.guard_start)
+
+
+## Start każdego strażnika podąża za jego pierwszym węzłem.
+func test_second_guard_start_follows_its_first_waypoint() -> void:
+	var editor := _sync_editor()
+	assert_bool(_drag(editor, SYNC_GUARD_2_WAYPOINT_1, Vector2i(13, 10))).is_true()
+	var record: Dictionary = editor.draft().extra_guards[0]
+	assert_vector((record["waypoints"] as Array)[0]).is_equal(Vector2i(13, 10))
+	assert_vector(record["start"]).is_equal(Vector2i(13, 10))
+	assert_vector(editor.draft().guard_start).is_equal(SYNC_GUARD_1_WAYPOINT_1)
+
+
+## Dwa węzły w tej samej komórce: łapie się strażnik o niższym ID. Węzeł
+## strażnika 2 da się złapać dopiero, gdy węzeł strażnika 1 odsunie się z komórki.
+func test_shared_cell_picks_guard_with_lower_id() -> void:
+	var editor := _sync_editor()
+	assert_bool(_drag(editor, SYNC_GUARD_2_WAYPOINT_1, SYNC_GUARD_1_WAYPOINT_1)).is_true()
+	var shared := editor.draft()
+	assert_vector(shared.guard_waypoints[0]).is_equal(SYNC_GUARD_1_WAYPOINT_1)
+	assert_vector((shared.extra_guards[0]["waypoints"] as Array)[0]).is_equal(SYNC_GUARD_1_WAYPOINT_1)
+
+	assert_bool(_drag(editor, SYNC_GUARD_1_WAYPOINT_1, Vector2i(11, 8))).is_true()
+	var after := editor.draft()
+	assert_vector(after.guard_waypoints[0]).is_equal(Vector2i(11, 8))
+	assert_vector((after.extra_guards[0]["waypoints"] as Array)[0]).is_equal(SYNC_GUARD_1_WAYPOINT_1)
+
+	assert_bool(_drag(editor, SYNC_GUARD_1_WAYPOINT_1, SYNC_GUARD_2_WAYPOINT_1)).is_true()
+	assert_vector((editor.draft().extra_guards[0]["waypoints"] as Array)[0]).is_equal(SYNC_GUARD_2_WAYPOINT_1)
+
+
+## R przywraca plan domyślny bieżącego poziomu, nie poziomu startowego.
+func test_reset_to_default_restores_current_level() -> void:
+	var editor := _sync_editor()
+	assert_bool(_drag(editor, SYNC_GUARD_2_WAYPOINT_2, SYNC_R1_CELL)).is_true()
+	editor.reset_to_default()
+	assert_int(editor.level_index()).is_equal(SYNC_LEVEL_INDEX)
+	_assert_same_multi_plan(editor.draft(), _sync_level_file(), "po R w L1")
+
+
+## Pętla gry w L1 przez edytor: plan domyślny przegrywa w 42 (ucieka intruz 2),
+## przesunięcie jednego węzła strażnika 2 (R1) wygrywa w 40.
+func test_player_can_win_sync_level_through_editor() -> void:
+	var runner := scene_runner(MAIN_SCENE)
+	await runner.simulate_frames(1)
+	var scene := runner.scene()
+	var editor := scene.get_node("PlanEditor") as PlanEditor
+	var outcome := scene.get_node("HudLayer/Hud/OutcomeLabel") as Label
+
+	scene.call("select_level", SYNC_LEVEL_INDEX)
+	assert_int(editor.level_index()).is_equal(SYNC_LEVEL_INDEX)
+	scene.call("start_run")
+	scene.call("seek_to_end")
+	assert_str(_simulation_of(scene).get_outcome()).is_equal(SimulationState.OUTCOME_INTRUDER_SUCCESS)
+	assert_int(_simulation_of(scene).get_tick()).is_equal(42)
+	assert_str(outcome.text).is_equal("DANE WYKRADZIONE  —  intruz 2  ·  tick 42  ·  plan [P]")
+
+	scene.call("return_to_plan")
+	assert_bool(_drag(editor, SYNC_GUARD_2_WAYPOINT_2, SYNC_R1_CELL)).is_true()
+	scene.call("start_run")
+	scene.call("seek_to_end")
+	assert_str(_simulation_of(scene).get_outcome()) \
+		.append_failure_message("R1 ustawione w edytorze nie wygrywa") \
+		.is_equal(SimulationState.OUTCOME_INTRUDER_DETECTED)
+	assert_int(_simulation_of(scene).get_tick()).is_equal(40)
+	assert_str(outcome.text).is_equal("OBIEKT ZABEZPIECZONY  —  tick 40")

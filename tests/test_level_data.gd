@@ -121,6 +121,28 @@ func test_plan_editor_loads_default_level_without_fallback() -> void:
 	_assert_equivalent(result["scenario"] as ScenarioL0, ScenarioL0.create_puzzle(), "edytor")
 
 
+## Każdy poziom z listy gry wczytuje się bez problemów i ma tytuł (E4c).
+func test_every_game_level_parses_with_title() -> void:
+	assert_str(PlanEditor.DEFAULT_LEVEL_PATH).is_equal(PlanEditor.LEVEL_PATHS[0])
+	for path: String in PlanEditor.LEVEL_PATHS:
+		var result := PlanEditor.load_level_file(path)
+		assert_array(result["problems"]) \
+			.append_failure_message("%s ma problemy: %s" % [path, str(result["problems"])]) \
+			.is_empty()
+		assert_str(String(result["title"])) \
+			.append_failure_message("%s nie ma tytulu" % path) \
+			.is_not_empty()
+
+
+## Plik, którego nie da się otworzyć, daje ten sam kształt wyniku co parser.
+func test_unreadable_level_file_result_has_parser_keys() -> void:
+	var result := PlanEditor.load_level_file("res://levels/nie_ma_takiego.json")
+	var keys: Array = result.keys()
+	keys.sort()
+	assert_array(keys).is_equal(["briefing", "problems", "scenario", "title"])
+	assert_str(String(result["title"])).is_empty()
+
+
 func test_missing_level_file_is_reported() -> void:
 	var result := PlanEditor.load_level_file("res://levels/nie_ma_takiego.json")
 	assert_object(result["scenario"]).is_null()

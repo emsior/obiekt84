@@ -64,10 +64,17 @@ Gra otwarta przez `file://` nie wystartuje — potrzebny jest serwer HTTP (`inde
 
 ## Jak grać
 
-Bronisz obiektu przed intruzem, który idzie jawną trasą do celu (żółty znacznik). Masz jednego strażnika z czterema punktami patrolu i jedną kamerę.
+Bronisz obiektu przed intruzami, którzy idą jawnymi trasami do celu (żółty znacznik). Każdy strażnik ma cztery punkty patrolu; jest jedna kamera. Przyciski nad planszą wybierają poziom:
 
-1. **PLAN.** Okno startuje w fazie planowania z planem domyślnym. **Plan domyślny przegrywa**: patrol jest za krótki, strażnik w ogóle nie widzi intruza i ten dociera do celu. Na planszy widać patrol (ponumerowane węzły 1–4 i przerywaną ścieżkę), kamerę, oba stożki widzenia w pozycji startowej i pełną trasę intruza — zanim noc się zacznie, widać, co jest pilnowane.
-   - **przeciągnij węzeł** — przenosi punkt patrolu na komórkę pod kursorem; strażnik zawsze startuje na węźle 1,
+| Poziom | Skład | Czego uczy |
+|---|---|---|
+| 1 · Kamera i patrol | 1 strażnik, 1 intruz, kamera | kamera namierza, strażnik zatrzymuje |
+| 2 · Synchronizacja | 2 strażników, 2 intruzów na tej samej drodze, kamera | strażnik po alarmie jest zajęty — dwóch strażników na jednego intruza to jeden zmarnowany |
+
+Zmiana poziomu zaczyna go od planu domyślnego; plan poprzedniego poziomu nie jest zachowywany.
+
+1. **PLAN.** Okno startuje w fazie planowania poziomu 1 z planem domyślnym. **Plan domyślny każdego poziomu przegrywa.** Na planszy widać patrole (ponumerowane węzły i przerywane ścieżki — przy kilku strażnikach każdy ma swój kolor, a węzły mają numery `k.i`: strażnik k, węzeł i), kamerę, stożki widzenia w pozycji startowej i pełne trasy intruzów — zanim noc się zacznie, widać, co jest pilnowane.
+   - **przeciągnij węzeł** — przenosi punkt patrolu na komórkę pod kursorem; każdy strażnik zawsze startuje na swoim węźle 1. Gdy węzły dwóch strażników stoją w tej samej komórce, łapie się węzeł strażnika o niższym numerze,
    - **przeciągnij kamerę** — przenosi kamerę,
    - **klik w kamerę** — obraca ją o 90° zgodnie z ruchem wskazówek zegara.
 
@@ -75,7 +82,7 @@ Bronisz obiektu przed intruzem, który idzie jawną trasą do celu (żółty zna
 
    **Kamera namierza, strażnik zatrzymuje.** Kamera sama nie wykrywa intruza — gdy go zobaczy, oznacza go jako namierzonego (`NAMIERZONY` w HUD, `MARKED` w logu). Od tej chwili wystarczy, że strażnik zobaczy go choć przez jeden tick, żeby podnieść alarm; bez namierzenia potrzebuje dwóch ticków z rzędu. Dlatego wygrana zawsze wymaga strażnika, a w planie domyślnym — zmiany patrolu.
 2. **NOC (RUN).** **Spacja** albo przycisk **Uruchom noc** — przebieg rusza od razu. To deterministyczna symulacja: ten sam plan zawsze daje tę samą noc.
-3. **Wynik.** Zielone `OBIEKT ZABEZPIECZONY` — intruz wykryty, obrona się udała. Czerwone `DANE WYKRADZIONE` — intruz dotarł do celu. **P** albo **Wróć do planu** przenosi z powrotem do planowania **z zachowanym planem** — poprawiasz i odpalasz noc ponownie. Wrócić można też w trakcie nocy.
+3. **Wynik.** Zielone `OBIEKT ZABEZPIECZONY` — wszyscy intruzi wykryci, obrona się udała. Czerwone `DANE WYKRADZIONE` — któryś intruz dotarł do celu; przy kilku intruzach komunikat mówi, który. **P** albo **Wróć do planu** przenosi z powrotem do planowania **z zachowanym planem** — poprawiasz i odpalasz noc ponownie. Wrócić można też w trakcie nocy.
 
 Grę da się obsłużyć samą myszą; z klawiatury potrzebna jest najwyżej Spacja.
 
@@ -83,11 +90,12 @@ Grę da się obsłużyć samą myszą; z klawiatury potrzebna jest najwyżej Spa
 
 | Wejście | Działanie |
 |---|---|
-| przeciągnij węzeł | przeniesienie punktu patrolu |
+| przycisk nad planszą | wybór poziomu (tylko w planowaniu) |
+| przeciągnij węzeł | przeniesienie punktu patrolu dowolnego strażnika |
 | przeciągnij kamerę | przeniesienie kamery |
 | klik w kamerę | obrót kamery o 90° w prawo |
 | Spacja | uruchom noc |
-| `R` | przywróć plan domyślny |
+| `R` | przywróć plan domyślny bieżącego poziomu |
 | `[` / `]` | tempo podglądu nocy: wolniej / szybciej |
 | `F` / `L` | pokaż/ukryj stożki widzenia / panel zdarzeń |
 
@@ -129,9 +137,9 @@ Trzy zakończenia silnika L0 (wykrycie w 38 ticku, sukces intruza w 40, limit ti
 
 ### Co widać na ekranie
 
-Plansza 20 × 20 po lewej: ciemna podłoga, obrys granicy, trasa intruza zaznaczona komórka po komórce (przebyty odcinek ma inny odcień), cztery waypointy patrolu z pogrubionym aktualnym celem, żółty marker celu intruza, kamera i strażnik ze znacznikiem kierunku. Stożki widzenia zmieniają kolor razem ze stanem strażnika: żółty w `PATROL`, jaśniejszy w `SUSPICION`, czerwony w `ALARM`. W fazie planowania nad planszą są dodatkowo numery węzłów 1–4, przerywana ścieżka patrolu (strażnik chodzi najpierw w osi X, potem w osi Y) i obrys przeciąganego elementu.
+Nad planszą: pasek poziomów (aktywny oznaczony `●`). Plansza 20 × 20 po lewej: ciemna podłoga, obrys granicy, trasy intruzów zaznaczone komórka po komórce (komórka zmienia odcień dopiero wtedy, gdy przeszli ją wszyscy intruzi, którzy mają ją na trasie), waypointy patroli z pogrubionym aktualnym celem (każdy strażnik w swoim kolorze), żółty marker celu, kamera i strażnicy ze znacznikiem kierunku. Przy kilku strażnikach albo intruzach każdy ma na sobie swój numer. Stożki widzenia zmieniają kolor razem ze stanem strażnika: żółty w `PATROL`, jaśniejszy w `SUSPICION`, czerwony w `ALARM`. W fazie planowania nad planszą są dodatkowo numery węzłów, przerywane ścieżki patroli (strażnik chodzi najpierw w osi X, potem w osi Y) i obrys przeciąganego elementu.
 
-HUD po prawej: komunikat końcowy z perspektywy obrońcy (zielony — obiekt zabezpieczony, czerwony — dane wykradzione, pomarańczowy — limit ticków), podtytuł fazy albo czerwony powód odrzuconej edycji, status `PAUSED` / `RUNNING` / `FINISHED`, tick i limit ticków, tempo podglądu, stany strażnika i intruza, legenda sterowania dla bieżącej fazy oraz panel dziesięciu ostatnich zdarzeń w kolejności chronologicznej. W fazie planowania panel statusu pokazuje węzły patrolu, pozycję i kierunek kamery, cel intruza i limit ticków.
+HUD po prawej: komunikat końcowy z perspektywy obrońcy (zielony — obiekt zabezpieczony, czerwony — dane wykradzione, z numerem intruza przy kilku, pomarańczowy — limit ticków), podtytuł fazy albo czerwony powód odrzuconej edycji, status `PAUSED` / `RUNNING` / `FINISHED` z tickiem i tempem, stany wszystkich strażników i intruzów, legenda sterowania dla bieżącej fazy oraz panel dziesięciu ostatnich zdarzeń w kolejności chronologicznej. W fazie planowania panel statusu pokazuje poziom i jego opis, węzły każdego patrolu, pozycję i kierunek kamery, trasy i cele intruzów oraz limit ticków.
 
 **Cofanie i przewijanie.** Klawisz `,` cofa symulację o jeden tick, `Home` i `End` skaczą na początek i koniec przebiegu, a kliknięcie w oś czasu przewija do wskazanego ticka. Nie ma tu historii stanów ani mechanizmu undo — działa to **dzięki determinizmowi rdzenia**: „idź do ticka N" to świeża `Simulation` na danych tej nocy (kopii planu z chwili uruchomienia) i dokładnie N kroków. Ten sam scenariusz zawsze daje ten sam przebieg, więc odtworzony tick jest identyczny z oryginalnym. Po zakończonym incydencie można się cofnąć przed moment wykrycia, zwolnić do 0,5× i obejrzeć decyzję strażnika jeszcze raz — stan przestaje być terminalny i przebieg da się doprowadzić do końca ponownie.
 
@@ -163,7 +171,7 @@ $env:GODOT_BIN = 'C:\sciezka\do\Godot_v4.7.2-stable_win64_console.exe'
 "%GODOT_BIN%" --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a tests --ignoreHeadlessMode
 ```
 
-Wynik ostatniego uruchomienia: **216 przypadków testowych, 0 błędów, 0 failures, 0 flaky, 0 skipped, 0 orphans, exit code 0.**
+Wynik ostatniego uruchomienia: **231 przypadków testowych, 0 błędów, 0 failures, 0 flaky, 0 skipped, 0 orphans, exit code 0.**
 
 Po dodaniu nowego skryptu z `class_name` (np. `PlanEditor`) trzeba raz odświeżyć cache klas globalnych: `"%GODOT_BIN%" --headless --path . --import`. CI robi ten krok przed testami.
 
@@ -273,6 +281,13 @@ Incydent z `ScenarioL0.create()` kończy się w 38 ticku wykryciem intruza przez
 - Tempo intruza wynika z długości trasy — format nie ma postoju (`docs/DECISIONS.md`, 2026-09-28, E4b).
 - Gra ładuje nadal tylko zagadkę; wybór poziomu i edycja wielu patroli to E4c.
 
+## Zakres E4c — wielu aktorów w grze i wybór poziomu
+
+- Pasek poziomów nad planszą; lista to `PlanEditor.LEVEL_PATHS`. Zmiana poziomu tylko w planowaniu, zawsze od planu domyślnego.
+- Plansza rysuje wszystkich strażników i intruzów ze snapshotu rdzenia (trasy, cele, węzły, stożki, numery na aktorach); edytor przeciąga węzły każdego strażnika.
+- HUD: tytuł i opis poziomu, wiersz stanu na każdego aktora, przy porażce numer intruza, który uciekł.
+- Rdzeń bez zmian (`docs/DECISIONS.md`, 2026-09-28, E4c).
+
 ## Jak dodać poziom
 
 Poziom to plik JSON w `levels/` (format `format_version: 2`; decyzje: `docs/DECISIONS.md`, 2026-09-24, E7 i 2026-09-28, E4b). Wzór — poziom L1, `levels/l1_synchronizacja.json`:
@@ -331,11 +346,11 @@ var result := LevelData.parse(FileAccess.get_file_as_string("res://levels/moj_po
 print(result["problems"])   # pusta lista = poziom poprawny
 ```
 
-Edytor planu wczytuje dziś wyłącznie `levels/puzzle_01.json`; wybór poziomu w UI należy do kolejnego etapu (E4c). Pliki `levels/*.json` trafiają do buildu Web bez zmian w presecie eksportu.
+Żeby poziom pojawił się w grze, dopisz jego ścieżkę do `PlanEditor.LEVEL_PATHS` (`scripts/presentation/plan_editor.gd`); test `test_every_game_level_parses_with_title` sprawdzi, że plik się wczytuje i ma tytuł. Pliki `levels/*.json` trafiają do buildu Web bez zmian w presecie eksportu.
 
 ## Świadome ograniczenia tej iteracji
 
-- **Edytor zmienia tylko patrol i kamerę.** Trasa intruza, zasięgi, liczba waypointów i limit ticków pochodzą z pliku poziomu (`levels/puzzle_01.json`). Planu gracza nie da się zapisać.
+- **Edytor zmienia tylko patrole i kamerę.** Trasy intruzów, zasięgi, liczba strażników i waypointów oraz limit ticków pochodzą z pliku poziomu (`levels/*.json`). Planu gracza nie da się zapisać — zmiana poziomu zaczyna go od planu domyślnego.
 - Brak pathfindingu: intruz ma kompletną listę komórek, strażnik chodzi regułą „najpierw oś X, potem oś Y". Żadnego AStar, NavMesh ani `NavigationAgent2D`.
 - Brak ścian i pól zablokowanych: w danych scenariusza nie istnieje takie pojęcie, więc nie ma też okluzji ani algorytmu linii widzenia — FOV to czysty test stożka.
 - Brak dźwięku, animacji, shaderów, zapisu, ekonomii, metaprogresji i generowania proceduralnego.

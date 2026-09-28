@@ -17,9 +17,13 @@ extends Node2D
 ## sygnałem. Pierścień odcina podmiot od dowolnego tła.
 const COLOR_OUTLINE := Color(0.05, 0.06, 0.08, 0.95)
 const OUTLINE_WIDTH := 2.0
+const LABEL_FONT_SIZE := 11
 
 var _cell_size: int = 28
 var _facing: Vector2i = Vector2i.RIGHT
+## Numer podmiotu rysowany na ciele. Pusty przy jednym podmiocie danego typu,
+## żeby poziom 1+1 wyglądał jak dawniej.
+var _label := ""
 
 
 ## Przelicza logiczną komórkę na pozycję w pikselach.
@@ -37,6 +41,16 @@ func set_body_color(color: Color) -> void:
 		queue_redraw()
 
 
+func set_label(text: String) -> void:
+	if _label != text:
+		_label = text
+		queue_redraw()
+
+
+func label() -> String:
+	return _label
+
+
 func _draw() -> void:
 	var radius := float(_cell_size) * 0.34
 
@@ -48,3 +62,9 @@ func _draw() -> void:
 
 	draw_circle(Vector2.ZERO, radius + OUTLINE_WIDTH, COLOR_OUTLINE)
 	draw_circle(Vector2.ZERO, radius, body_color)
+
+	if not _label.is_empty():
+		var font := Hud.MONOSPACE_FONT
+		var size := font.get_string_size(_label, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE)
+		var baseline := Vector2(-size.x * 0.5, font.get_ascent(LABEL_FONT_SIZE) * 0.5 - 1.0)
+		draw_string(font, baseline, _label, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, COLOR_OUTLINE)

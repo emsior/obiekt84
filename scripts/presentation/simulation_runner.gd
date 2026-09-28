@@ -1,9 +1,9 @@
 ## Koordynator sceny: fazy PLAN i RUN, adapter czasu, obsługa wejścia
 ## i odświeżanie widoku.
 ##
-## **PLAN** — gracz ustawia patrol i kamerę w edytorze (`PlanEditor`), który
-## trzyma roboczą kopię danych scenariusza (draft). Plansza pokazuje draft:
-## waypointy, kamerę, oba stożki w pozycji startowej i całą trasę intruza.
+## **PLAN** — gracz wybiera poziom i ustawia patrole oraz kamerę w edytorze
+## (`PlanEditor`), który trzyma roboczą kopię danych scenariusza (draft). Plansza
+## pokazuje draft: waypointy, kamerę, stożki w pozycji startowej i całe trasy intruzów.
 ## **RUN** — deterministyczna noc na kopii draftu. Z RUN w każdej chwili wracamy
 ## do PLAN z tym samym draftem.
 ##
@@ -76,6 +76,7 @@ func _ready() -> void:
 	_hud.run_requested.connect(start_run)
 	_hud.plan_requested.connect(return_to_plan)
 	_hud.default_plan_requested.connect(reset_plan)
+	_hud.level_requested.connect(select_level)
 
 	# Edytor leży dokładnie na planszy: komórka (x, y) to ten sam piksel.
 	_plan_editor.position = _level_view.position
@@ -219,11 +220,20 @@ func return_to_plan() -> void:
 	_render()
 
 
-## Klawisz R w fazie planowania: plan domyślny zagadki.
+## Klawisz R w fazie planowania: plan domyślny bieżącego poziomu.
 func reset_plan() -> void:
 	if _phase != Phase.PLAN:
 		return
-	_plan_editor.reset_to_puzzle()
+	_plan_editor.reset_to_default()
+
+
+## Wybór poziomu z paska nad planszą — tylko w fazie planowania. Nowy poziom
+## zaczyna się od swojego planu domyślnego; plan poprzedniego nie jest zachowany.
+func select_level(index: int) -> void:
+	if _phase != Phase.PLAN:
+		return
+	_plan_editor.select_level(index)
+	_render()
 
 
 func plan_message() -> String:
@@ -440,27 +450,23 @@ func notable_events() -> Array[Dictionary]:
 	return notable
 
 
-## Komórki podmiotów, których dotyczą zdarzenia bieżącego ticka.
-## Dzięki temu tester widzi na planszy dokładnie to, co czyta w logu.
+## Komórki podmiotów, których dotyczą zdarzenia bieżącego ticka — dowolnego
+## strażnika, intruza albo kamery. Dzięki temu tester widzi na planszy dokładnie
+## to, co czyta w logu.
 func highlight_cells() -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	if _phase != Phase.RUN:
 		return cells
 	var snapshot := _simulation.get_state_snapshot()
+	var positions := {String(snapshot["camera_id"]): snapshot["camera_position"]}
+	for actor: Dictionary in (snapshot["guards"] as Array) + (snapshot["intruders"] as Array):
+		positions[String(actor["id"])] = actor["position"]
 	for entry: Dictionary in notable_events():
 		var subject := String(entry["subject"])
-		var cell := Vector2i.ZERO
-		var found := false
-		if subject == String(snapshot["guard_id"]):
-			cell = snapshot["guard_position"]
-			found = true
-		elif subject == String(snapshot["intruder_id"]):
-			cell = snapshot["intruder_position"]
-			found = true
-		elif subject == String(snapshot["camera_id"]):
-			cell = snapshot["camera_position"]
-			found = true
-		if found and not cells.has(cell):
+		if not positions.has(subject):
+			continue
+		var cell: Vector2i = positions[subject]
+		if not cells.has(cell):
 			cells.append(cell)
 	return cells
 
@@ -515,4 +521,8 @@ func _render() -> void:
 			"speed_index": _speed_index,
 			"speed_multiplier": playback_speed(),
 			"speed_label": playback_speed_label(),
+			"level_titles": _plan_editor.level_titles(),
+			"level_index": _plan_editor.level_index(),
+			"level_title": _plan_editor.level_title(),
+			"level_briefing": _plan_editor.level_briefing(),
 		})

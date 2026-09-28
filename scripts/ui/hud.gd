@@ -20,6 +20,8 @@ signal step_forward_requested
 signal run_requested
 signal plan_requested
 signal default_plan_requested
+## Prośba o poziom [param index] z paska nad planszą (E4c).
+signal level_requested(index: int)
 
 ## Nazwy faz przekazywane w `ui_state["phase"]`.
 const PHASE_PLAN := "PLAN"
@@ -77,9 +79,11 @@ const FACING_NAMES := {
 ## Wiersze mieszczą się w 640 px przy czcionce 16 px o stałej szerokości
 ## (ok. 9,7 px na znak), czyli maksymalnie 65 znaków. Dłuższy wiersz rozepchnąłby
 ## etykietę poza prawą krawędź viewportu.
+const LINE_WIDTH := 65
 const LEGEND_PLAN := """Sterowanie — plan
   przeciągnij węzeł — patrol · przeciągnij kamerę — pozycja
   klik w kamerę — obrót · Spacja — uruchom noc
+  przyciski nad planszą — wybór poziomu
   R — plan domyślny      [ ]  tempo      F  stożki"""
 
 const LEGEND_RUN := """Sterowanie — noc
@@ -88,6 +92,7 @@ const LEGEND_RUN := """Sterowanie — noc
   Home End  początek / koniec     klik w oś czasu  przewiń
   F  stożki      L  panel zdarzeń      Esc  pauza"""
 
+@onready var _level_bar: HBoxContainer = $LevelBar
 @onready var _scenario_label: Label = $ScenarioLabel
 @onready var _run_button: Button = $RunButton
 @onready var _plan_button: Button = $PlanButton
@@ -108,6 +113,10 @@ const LEGEND_RUN := """Sterowanie — noc
 var _speed_buttons: Array[Button] = []
 
 var _speed_titles: Array[String] = ["Wolno 0,5×", "Normalnie 1×", "Szybko 2×"]
+
+## Przyciski poziomów tworzone z listy tytułów przy pierwszym `render()`.
+var _level_buttons: Array[Button] = []
+var _level_button_titles: Array[String] = []
 
 
 func _ready() -> void:
@@ -143,7 +152,8 @@ func _ready() -> void:
 
 ## [param ui_state] zawiera flagi prezentacji: phase, plan_message, running,
 ## finished, overlay_visible, log_visible, speed_index, speed_multiplier,
-## speed_label, notable_events.
+## speed_label, notable_events, level_titles, level_index, level_title,
+## level_briefing.
 func render(snapshot: Dictionary, events: Array[Dictionary], ui_state: Dictionary) -> void:
 	var planning := String(ui_state["phase"]) == PHASE_PLAN
 	var running := bool(ui_state["running"])
@@ -151,6 +161,7 @@ func render(snapshot: Dictionary, events: Array[Dictionary], ui_state: Dictionar
 	var log_visible := bool(ui_state["log_visible"])
 
 	_render_marked_buttons(_speed_buttons, _speed_titles, int(ui_state["speed_index"]))
+	_render_level_bar(ui_state["level_titles"] as Array[String], int(ui_state["level_index"]), planning)
 
 	_run_button.disabled = not planning
 	_plan_button.disabled = planning
@@ -172,41 +183,93 @@ func render(snapshot: Dictionary, events: Array[Dictionary], ui_state: Dictionar
 		_set_outcome_color(COLOR_NEUTRAL)
 	else:
 		_status_label.text = _run_status_text(snapshot, ui_state, running, finished)
-		_render_outcome(String(snapshot["outcome"]), int(snapshot["tick"]))
+		_render_outcome(String(snapshot["outcome"]), int(snapshot["tick"]), snapshot["intruders"] as Array)
 	_render_log(events, log_visible, ui_state["notable_events"] as Array[Dictionary])
 
 
-## Panel statusu w fazie planowania: to, co gracz właśnie ustawia.
-func _plan_status_text(snapshot: Dictionary, ui_state: Dictionary) -> String:
-	var waypoints: Array = snapshot["guard_waypoints"]
-	var patrol := PackedStringArray()
-	for i in waypoints.size():
-		patrol.append("W%d %s" % [i + 1, _cell_text(waypoints[i])])
-	var route: Array = snapshot["intruder_route"]
+## Pasek poziomów nad planszą: przycisk na poziom, aktywny oznaczony jak tempo.
+## Wybór działa tylko w planowaniu — w nocy przyciski są nieaktywne.
+func _render_level_bar(titles: Array[String], active: int, planning: bool) -> void:
+	if titles != _level_button_titles:
+		_build_level_buttons(titles)
+	var labels: Array[String] = []
+	for index in titles.size():
+		var title := titles[index] if not titles[index].is_empty() else "poziom %d" % (index + 1)
+		labels.append("%d · %s" % [index + 1, title])
+	_render_marked_buttons(_level_buttons, labels, active)
+	for button: Button in _level_buttons:
+		button.disabled = not planning
 
-	return "\n".join(PackedStringArray([
-		"FAZA: PLAN — noc jeszcze się nie zaczęła",
-		"",
-		"patrol:    %s" % "  ".join(patrol),
-		"strażnik:  start na W1   zasięg=%d" % int(snapshot["guard_view_range"]),
-		"kamera:    %s  patrzy: %-5s  zasięg=%d" % [
-			_cell_text(snapshot["camera_position"]),
-			_facing_text(snapshot["camera_facing"]),
-			int(snapshot["camera_range"]),
-		],
-		"intruz:    trasa %d komórek   cel %s" % [
-			route.size(),
-			_cell_text(route[route.size() - 1]),
-		],
-		"zasada:    kamera namierza — strażnik zatrzymuje",
-		"limit:     %d ticków   (10 Hz)" % int(snapshot["max_ticks"]),
-		"tempo:     %s   [%s]" % [
-			_speed_text(float(ui_state["speed_multiplier"])),
-			String(ui_state["speed_label"]),
-		],
-		"",
-		_toggles_text(ui_state),
-	]))
+
+func _build_level_buttons(titles: Array[String]) -> void:
+	for button: Button in _level_buttons:
+		_level_bar.remove_child(button)
+		button.queue_free()
+	_level_buttons.clear()
+	for index in titles.size():
+		var button := Button.new()
+		button.name = "LevelButton%d" % (index + 1)
+		button.focus_mode = Control.FOCUS_NONE
+		button.clip_text = true
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var level := index
+		button.pressed.connect(func() -> void: level_requested.emit(level))
+		_level_bar.add_child(button)
+		_level_buttons.append(button)
+	_level_button_titles = titles.duplicate()
+
+
+## Panel statusu w fazie planowania: poziom, jego opis i to, co gracz właśnie
+## ustawia. Wiersz na każdego strażnika; budżet wysokości panelu to 11 wierszy.
+func _plan_status_text(snapshot: Dictionary, ui_state: Dictionary) -> String:
+	var titles: Array = ui_state["level_titles"]
+	var index := int(ui_state["level_index"])
+	var title := String(ui_state["level_title"])
+	var lines := PackedStringArray([
+		"FAZA: PLAN · poziom %d/%d · %s" % [
+			index + 1, titles.size(), title if not title.is_empty() else "bez tytułu"],
+	])
+	lines.append_array(_wrapped(String(ui_state["level_briefing"]), LINE_WIDTH))
+
+	var guards: Array = snapshot["guards"]
+	for g in guards.size():
+		var guard: Dictionary = guards[g]
+		var patrol := PackedStringArray()
+		var waypoints: Array = guard["waypoints"]
+		for i in waypoints.size():
+			patrol.append("W%d %s" % [i + 1, _cell_text(waypoints[i])])
+		lines.append("strażnik %d: %s zasięg=%d" % [g + 1, " ".join(patrol), int(guard["view_range"])])
+
+	lines.append("kamera:     %s  patrzy: %-5s  zasięg=%d" % [
+		_cell_text(snapshot["camera_position"]),
+		_facing_text(snapshot["camera_facing"]),
+		int(snapshot["camera_range"]),
+	])
+	lines.append(_intruders_summary(snapshot["intruders"] as Array))
+	lines.append("zasada:     kamera namierza — strażnik zatrzymuje")
+	lines.append("limit:      %d ticków (10 Hz)   tempo: %s [%s]" % [
+		int(snapshot["max_ticks"]),
+		_speed_text(float(ui_state["speed_multiplier"])),
+		String(ui_state["speed_label"]),
+	])
+	lines.append(_toggles_text(ui_state))
+	return "\n".join(lines)
+
+
+## Jeden wiersz o intruzach: długości tras i cele (wspólny cel raz).
+func _intruders_summary(intruders: Array) -> String:
+	var lengths := PackedStringArray()
+	var goals := PackedStringArray()
+	for intruder: Dictionary in intruders:
+		var route: Array = intruder["route"]
+		lengths.append(str(route.size()))
+		var goal := _cell_text(route[route.size() - 1])
+		if not goals.has(goal):
+			goals.append(goal)
+	if intruders.size() == 1:
+		return "intruz:     trasa %s komórek   cel %s" % [lengths[0], goals[0]]
+	return "intruzi:    %d · trasy %s komórek · cel %s" % [
+		intruders.size(), ", ".join(lengths), ", ".join(goals)]
 
 
 func _run_status_text(
@@ -215,38 +278,68 @@ func _run_status_text(
 		running: bool,
 		finished: bool) -> String:
 	var status := STATUS_FINISHED if finished else (STATUS_RUNNING if running else STATUS_PAUSED)
-	return "\n".join(PackedStringArray([
+	var lines := PackedStringArray([
 		"FAZA: NOC — przebieg twojego planu",
-		"",
-		"status:    %s" % status,
-		"tick:      %d / %d   (10 Hz)" % [int(snapshot["tick"]), int(snapshot["max_ticks"])],
-		"tempo:     %s   [%s]" % [
+		"status: %s   tick: %d / %d   tempo: %s [%s]" % [
+			status,
+			int(snapshot["tick"]),
+			int(snapshot["max_ticks"]),
 			_speed_text(float(ui_state["speed_multiplier"])),
 			String(ui_state["speed_label"]),
 		],
 		"",
-		"strażnik:  %-9s %s  wp=%d  widzi=%d  zasięg=%d" % [
-			String(snapshot["guard_state"]),
-			_cell_text(snapshot["guard_position"]),
-			int(snapshot["guard_waypoint_index"]),
-			int(snapshot["guard_visible_streak"]),
-			int(snapshot["guard_view_range"]),
-		],
-		"intruz:    %-9s %s  krok=%d/%d%s" % [
-			String(snapshot["intruder_state"]),
-			_cell_text(snapshot["intruder_position"]),
-			int(snapshot["intruder_route_index"]),
-			(snapshot["intruder_route"] as Array).size() - 1,
-			"  NAMIERZONY" if bool(snapshot["intruder_marked"]) else "",
-		],
-		"kamera:    %-9s %s  zasięg=%d" % [
-			"STATIC",
-			_cell_text(snapshot["camera_position"]),
-			int(snapshot["camera_range"]),
-		],
-		"",
-		_toggles_text(ui_state),
-	]))
+	])
+	var guards: Array = snapshot["guards"]
+	for g in guards.size():
+		var guard: Dictionary = guards[g]
+		var streaks := PackedStringArray()
+		for streak: int in guard["visible_streaks"]:
+			streaks.append(str(streak))
+		lines.append("strażnik %d: %-9s %s  wp=%d  widzi=%s  zasięg=%d" % [
+			g + 1,
+			String(guard["state"]),
+			_cell_text(guard["position"]),
+			int(guard["waypoint_index"]),
+			",".join(streaks),
+			int(guard["view_range"]),
+		])
+	var intruders: Array = snapshot["intruders"]
+	for i in intruders.size():
+		var intruder: Dictionary = intruders[i]
+		lines.append("intruz %d:   %-9s %s  krok=%d/%d%s" % [
+			i + 1,
+			String(intruder["state"]),
+			_cell_text(intruder["position"]),
+			int(intruder["route_index"]),
+			(intruder["route"] as Array).size() - 1,
+			"  NAMIERZONY" if bool(intruder["marked"]) else "",
+		])
+	lines.append("kamera:      %-9s %s  zasięg=%d" % [
+		"STATIC",
+		_cell_text(snapshot["camera_position"]),
+		int(snapshot["camera_range"]),
+	])
+	lines.append("")
+	lines.append(_toggles_text(ui_state))
+	return "\n".join(lines)
+
+
+## Łamie tekst na wiersze najwyżej [param width] znaków po granicach słów.
+## Pusty tekst daje zero wierszy.
+static func _wrapped(text: String, width: int) -> PackedStringArray:
+	var lines := PackedStringArray()
+	var current := ""
+	for word: String in text.split(" ", false):
+		if current.is_empty():
+			current = word
+		elif current.length() + 1 + word.length() <= width:
+			current += " " + word
+		else:
+			lines.append(current)
+			current = word
+	if not current.is_empty():
+		lines.append(current)
+	return lines
 
 
 func _toggles_text(ui_state: Dictionary) -> String:
@@ -293,16 +386,22 @@ func _render_marked_buttons(buttons: Array[Button], titles: Array[String], activ
 
 
 ## Komunikat końcowy z perspektywy obrońcy: zielony, gdy obiekt obroniony
-## (intruz wykryty), czerwony, gdy intruz dotarł do celu, pomarańczowy przy
-## wyczerpaniu limitu ticków. Po restarcie wraca do stanu neutralnego, bo
-## snapshot ma wtedy outcome NONE.
-func _render_outcome(outcome: String, tick: int) -> void:
+## (wszyscy intruzi wykryci), czerwony, gdy intruz dotarł do celu, pomarańczowy
+## przy wyczerpaniu limitu ticków. Po restarcie wraca do stanu neutralnego, bo
+## snapshot ma wtedy outcome NONE. Przy kilku intruzach porażka mówi, który
+## uciekł (najniższy numer, jeśli kilku w tym samym ticku) — przy jednym tekst
+## jest taki jak w L1-A.
+func _render_outcome(outcome: String, tick: int, intruders: Array) -> void:
 	match outcome:
 		SimulationState.OUTCOME_INTRUDER_DETECTED:
 			_outcome_label.text = "OBIEKT ZABEZPIECZONY  —  tick %d" % tick
 			_set_outcome_color(COLOR_DEFENDED)
 		SimulationState.OUTCOME_INTRUDER_SUCCESS:
-			_outcome_label.text = "DANE WYKRADZIONE  —  tick %d  ·  wróć do planu [P]" % tick
+			if intruders.size() > 1:
+				_outcome_label.text = "DANE WYKRADZIONE  —  intruz %d  ·  tick %d  ·  plan [P]" % [
+					_escaped_intruder(intruders), tick]
+			else:
+				_outcome_label.text = "DANE WYKRADZIONE  —  tick %d  ·  wróć do planu [P]" % tick
 			_set_outcome_color(COLOR_BREACHED)
 		SimulationState.OUTCOME_TICK_LIMIT:
 			_outcome_label.text = "LIMIT TICKÓW WYCZERPANY  —  tick %d" % tick
@@ -310,6 +409,14 @@ func _render_outcome(outcome: String, tick: int) -> void:
 		_:
 			_outcome_label.text = "noc w toku"
 			_set_outcome_color(COLOR_NEUTRAL)
+
+
+## Numer (od 1) pierwszego intruza u celu albo 0, gdy żaden nie dotarł.
+static func _escaped_intruder(intruders: Array) -> int:
+	for i in intruders.size():
+		if String((intruders[i] as Dictionary)["state"]) == IntruderScript.STATE_SUCCESS:
+			return i + 1
+	return 0
 
 
 func _set_outcome_color(color: Color) -> void:

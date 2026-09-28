@@ -438,3 +438,38 @@ run: timeout 300 godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmd
 - kopia z błędem wykonania w teście: exit 100 po 28 s, log 105 kB, test `FAILED`, podsumowanie 217 przypadków / 1 error, 0 × `debug>`.
 
 W żadnym przypadku limit `timeout 300` nie zadziałał. Pierwszy przebieg CI po pushu sprawdza B (`gh run`): czy krok jest zielony i ile trwa.
+
+---
+
+## 2026-09-28 — Wielu aktorów w grze i wybór poziomu (E4c)
+
+**Kontekst:** I2 z planu domknięcia projektu jako gry do portfolio. Po E4b rdzeń i format poziomu obsługiwały N strażników × N intruzów, ale gra pokazywała i edytowała tylko aktora nr 1 i ładowała wyłącznie zagadkę. Plan etapu zatwierdził C z warunkami W1–W10. **Rdzeń bez zmian:** 0 linii w `scripts/core/` i `scripts/actors/`; wszystko, czego potrzebuje widok, było już w snapshocie (listy `guards` i `intruders`, E4a).
+
+**Decyzje:**
+
+- **D1 — lista poziomów w edytorze.** `PlanEditor.LEVEL_PATHS` (dziś: `puzzle_01.json`, `l1_synchronizacja.json`) — edytor już był właścicielem draftu i ładowania pliku. `DEFAULT_LEVEL_PATH` zostaje i jest równy `LEVEL_PATHS[0]` (test).
+  - `select_level(index)` zastępuje draft planem domyślnym poziomu. Zły indeks albo plik z problemem: `edit_rejected` z pierwszym komunikatem, poziom i draft zostają (plik z problemem dodatkowo `push_error`).
+  - `reset_to_puzzle()` → `reset_to_default()`: plan domyślny **bieżącego** poziomu. Awaryjny powrót do `ScenarioL0.create_puzzle()` tylko dla poziomu startowego; inny poziom z błędnym plikiem jest odrzucany jak w `select_level`. Zmiana nazwy dotknęła 1 wywołania w testach (`tests/test_plan_editor.gd`) i 1 w koordynatorze.
+  - Zmiana poziomu zaczyna go od planu domyślnego — planu poprzedniego poziomu nie przechowujemy („zapis” jest poza zakresem).
+- **D2 — loader.** `PlanEditor.load_level_file` w gałęzi błędu odczytu zwraca te same cztery klucze co `LevelData.parse`.
+- **D3 — edytor wielu strażników.** Cel przeciągania to (strażnik, węzeł) albo kamera. Kolejność trafienia: kamera (walidacja nie pozwala jej stać na węźle), potem strażnicy w kolejności ID, w obrębie strażnika pierwszy pasujący węzeł.
+  - **Wspólna komórka:** walidacja pozwala dwóm strażnikom mieć węzeł w tej samej komórce; łapie się wtedy strażnik o niższym ID. Konsekwencja: węzła strażnika o wyższym ID nie da się złapać, dopóki nie odsunie się węzła strażnika o niższym ID (test).
+  - Start **każdego** strażnika podąża za jego węzłem 0; dalej `validate()` jak w L1-A.
+  - **Etykiety węzłów:** przy jednym strażniku `1`–`4` jak w L1-A; przy kilku `k.i` (strażnik k, węzeł i) w kolorze strażnika. Odejście od `S1·W1` z planu nadrzędnego: taki tekst nie mieści się w komórce 28 px.
+  - Paleta patroli: złoty (strażnik 1, kolor L1-A), fioletowy, różowy (strażnik 3 — do oceny wzrokowej przy poziomie 3, bo leży bliżej czerwieni alarmu).
+- **D4 — widok.** Plansza rysuje z list snapshotu trasę i cel każdego intruza (wspólny cel raz), węzły każdego strażnika w jego kolorze i stożek każdego strażnika.
+  - **Komórka trasy ma odcień „przebyta” dopiero wtedy, gdy minęli ją wszyscy intruzi, którzy mają ją na trasie.** Przy regule „którykolwiek” wspólny korytarz L1 wyglądałby na przebyty od ok. 12 ticka, choć intruz 2 dopiero nim idzie — to ukrywałoby lekcję poziomu. Dla jednej trasy bez powrotów reguła daje to samo co w L1-A.
+  - Aktor nr 1 każdego typu ma węzeł ze sceny; dla aktorów 2..N widok trzyma pulę `ActorView` (tworzone w miarę potrzeby, ukrywane, nie usuwane). Liczba node'ów jest stała przy przełączaniu L0 ↔ L1 (test).
+  - `ActorView` rysuje numer aktora na ciele tylko przy więcej niż jednym aktorze danego typu, więc L0 wygląda jak wcześniej.
+- **D5 — koordynator.** Wyróżnienia bieżącego ticka szukają podmiotu zdarzenia na listach `guards` / `intruders` (wcześniej tylko aktor nr 1). Wybór poziomu działa tylko w planowaniu.
+- **D6 — HUD.**
+  - Pasek `LevelBar` nad planszą (x 32–592, y 8–40): przycisk na poziom, aktywny oznaczony `●`, bez fokusu, nieaktywny w nocy. Kontener nie łapie myszy (`mouse_filter = IGNORE`).
+  - Status planowania: poziom z tytułem, opis łamany na 65 znaków, wiersz na każdego strażnika, kamera, intruzi, zasada, limit z tempem, przełączniki. Status nocy: wiersz stanu na każdego strażnika i intruza. **Budżet panelu to 11 wierszy** — L0 i L1 go dotrzymują (test w pętli po `LEVEL_PATHS`); układ 3×3 go przekroczy, co trzeba rozwiązać przy poziomie 3.
+  - Porażka przy kilku intruzach mówi, który uciekł: `DANE WYKRADZIONE  —  intruz 2  ·  tick 42  ·  plan [P]`. Przy jednym intruzie teksty jak w L1-A.
+  - Panel zdarzeń bez zmian: najdłuższy wiersz w L1 ma 69 znaków (`intruder_visible_consecutive_ticks` i `intruder_in_camera_fov:intruder_02` — po 34 znaki powodu), ok. 540 px przy czcionce 13 px w kolumnie 640 px — przycinanie z planu nadrzędnego okazało się niepotrzebne (zrzut ekranu z okna gry).
+
+**Świadomie pominięte:** klawisze wyboru poziomu (wystarczają przyciski), osobne wyróżnienie planu „prawie dobrego” (widać go w logu i na osi czasu, a tick przegranej go nie odróżnia — decyzja przy poziomie 3), zapis planu między poziomami.
+
+**Dowody:** pełne GdUnit4 231/231; mutacje (a) widok rysuje tylko aktora nr 1 → 2 errors i 4 failures, (b) start dodatkowego strażnika nie podąża za węzłem 0 → 8 failures w 2 testach, (c) wynik bez numeru intruza → 1 failure; zrzuty L1 w planie i w nocy (ticki 12, 16, 20, koniec) z prawdziwego okna gry.
+
+**Konsekwencje:** 15 nowych testów (8 w `tests/test_plan_editor.gd`, 5 w `tests/test_main_scene.gd`, 2 w `tests/test_level_data.gd`). `CLAUDE.md`, sekcja „Zakres”: zdanie o edytorze zaktualizowane poleceniem użytkownika (akceptacja planu portfolio 28.09); lista „poza zakresem” bez zmian.

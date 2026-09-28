@@ -1,13 +1,18 @@
-## Wizualizacja poziomu L0.
+## Wizualizacja poziomu.
 ##
-## Rysuje planszę, trasę intruza, waypointy, cel i stożki widzenia wyłącznie na
-## podstawie snapshotu rdzenia. Nic tutaj nie zmienia stanu domenowego i nic nie
-## liczy na potrzeby logiki — widok jest tylko odbiciem tego, co policzył core.
+## Rysuje planszę, trasy intruzów, waypointy, cele i stożki widzenia wyłącznie na
+## podstawie snapshotu rdzenia — dla wszystkich aktorów z list `guards`
+## i `intruders` (E4c). Nic tutaj nie zmienia stanu domenowego i nic nie liczy na
+## potrzeby logiki — widok jest tylko odbiciem tego, co policzył core.
+##
+## Aktor nr 1 każdego typu ma węzeł ze sceny (`GuardView`, `IntruderView`);
+## dla aktorów 2..N widok tworzy dodatkowe `ActorView` jako swoje dzieci i używa
+## ich ponownie — przy mniejszej liczbie aktorów nadmiarowe są ukryte.
 ##
 ## Origin planszy i skala komórki są deterministyczne: komórka (x, y) trafia
 ## zawsze na piksel (x * CELL_SIZE, y * CELL_SIZE) względem tego node'a.
-## W L0 nie ma danych o ścianach ani polach zablokowanych, więc granicą planszy
-## jest obrys siatki.
+## Nie ma danych o ścianach ani polach zablokowanych, więc granicą planszy jest
+## obrys siatki.
 class_name LevelView
 extends Node2D
 
@@ -34,6 +39,14 @@ const COLOR_INTRUDER := Color(0.45, 0.85, 0.50, 1.0)
 const COLOR_INTRUDER_DETECTED := Color(0.90, 0.35, 0.30, 1.0)
 const COLOR_INTRUDER_SUCCESS := Color(0.95, 0.90, 0.40, 1.0)
 
+## Obrys węzłów kolejnych strażników. Strażnik 1 ma kolor L1-A; kolejne kolory
+## są te same co ścieżki patrolu w edytorze planu.
+const WAYPOINT_COLORS: Array[Color] = [
+	COLOR_WAYPOINT,
+	Color(0.62, 0.46, 0.85, 1.0),
+	Color(0.85, 0.55, 0.72, 1.0),
+]
+
 @onready var _guard_view: ActorView = $GuardView
 @onready var _intruder_view: ActorView = $IntruderView
 @onready var _camera_view: ActorView = $CameraView
@@ -41,6 +54,9 @@ const COLOR_INTRUDER_SUCCESS := Color(0.95, 0.90, 0.40, 1.0)
 var _snapshot: Dictionary = {}
 var _overlay_visible := true
 var _highlight_cells: Array[Vector2i] = []
+## Węzły aktorów nr 2..N, tworzone w miarę potrzeby i używane ponownie.
+var _extra_guard_views: Array[ActorView] = []
+var _extra_intruder_views: Array[ActorView] = []
 
 
 ## Jedyne wejście warstwy widoku: snapshot odczytany z rdzenia oraz lista
@@ -50,18 +66,58 @@ func render(snapshot: Dictionary, highlight_cells: Array[Vector2i] = []) -> void
 	_snapshot = snapshot
 	_highlight_cells = highlight_cells
 
-	_guard_view.apply_state(
-		snapshot["guard_position"], snapshot["guard_facing"], CELL_SIZE)
-	_guard_view.set_body_color(_guard_color(String(snapshot["guard_state"])))
+	var guards: Array = snapshot["guards"]
+	var guard_views := _views(_guard_view, _extra_guard_views, guards.size(), true)
+	for i in guards.size():
+		var guard: Dictionary = guards[i]
+		guard_views[i].apply_state(guard["position"], guard["facing"], CELL_SIZE)
+		guard_views[i].set_body_color(_guard_color(String(guard["state"])))
+		guard_views[i].set_label(str(i + 1) if guards.size() > 1 else "")
 
-	_intruder_view.apply_state(snapshot["intruder_position"], Vector2i.ZERO, CELL_SIZE)
-	_intruder_view.set_body_color(_intruder_color(String(snapshot["intruder_state"])))
+	var intruders: Array = snapshot["intruders"]
+	var intruder_views := _views(_intruder_view, _extra_intruder_views, intruders.size(), false)
+	for i in intruders.size():
+		var intruder: Dictionary = intruders[i]
+		intruder_views[i].apply_state(intruder["position"], Vector2i.ZERO, CELL_SIZE)
+		intruder_views[i].set_body_color(_intruder_color(String(intruder["state"])))
+		intruder_views[i].set_label(str(i + 1) if intruders.size() > 1 else "")
 
 	_camera_view.apply_state(
 		snapshot["camera_position"], snapshot["camera_facing"], CELL_SIZE)
 	_camera_view.set_body_color(COLOR_CAMERA)
 
 	queue_redraw()
+
+
+## Widoki [param count] aktorów jednego typu: węzeł ze sceny plus dodatkowe
+## z puli. Pula rośnie tylko wtedy, gdy aktorów jest więcej niż kiedykolwiek
+## wcześniej; nadmiarowe widoki są ukrywane, nie usuwane.
+func _views(first: ActorView, extra: Array[ActorView], count: int, show_facing: bool) -> Array[ActorView]:
+	while extra.size() < count - 1:
+		var view := ActorView.new()
+		view.show_facing = show_facing
+		view.name = "%s%d" % [first.name, extra.size() + 2]
+		add_child(view)
+		extra.append(view)
+	var views: Array[ActorView] = [first]
+	for i in extra.size():
+		extra[i].visible = i < count - 1
+		if i < count - 1:
+			views.append(extra[i])
+	return views
+
+
+## Widoczne widoki strażników i intruzów w kolejności ID — do testów sceny.
+func visible_actor_views() -> Dictionary:
+	var guards: Array[ActorView] = [_guard_view]
+	for view: ActorView in _extra_guard_views:
+		if view.visible:
+			guards.append(view)
+	var intruders: Array[ActorView] = [_intruder_view]
+	for view: ActorView in _extra_intruder_views:
+		if view.visible:
+			intruders.append(view)
+	return {"guards": guards, "intruders": intruders}
 
 
 ## Przełącznik debugowej nakładki: stożki widzenia kamery i strażnika.
@@ -88,11 +144,11 @@ func _draw() -> void:
 
 	var grid_size: Vector2i = _snapshot["grid_size"]
 	_draw_floor(grid_size)
-	_draw_route()
+	_draw_routes()
 	if _overlay_visible:
 		_draw_cones()
 	_draw_waypoints()
-	_draw_goal()
+	_draw_goals()
 	_draw_grid(grid_size)
 	_draw_highlights()
 
@@ -122,48 +178,67 @@ func _draw_grid(grid_size: Vector2i) -> void:
 	draw_rect(Rect2(Vector2.ZERO, Vector2(width, height)), COLOR_GRID_BORDER, false, 2.0)
 
 
-## Trasa intruza: subtelnie podświetlone komórki plus linia prowadząca.
-## Odcinek już przebyty ma inny odcień, żeby widać było postęp.
-func _draw_route() -> void:
-	var route: Array = _snapshot["intruder_route"]
-	if route.is_empty():
-		return
+## Trasy intruzów: subtelnie podświetlone komórki plus linia prowadząca każdej
+## trasy. Komórka ma odcień „przebyta” dopiero wtedy, gdy minęli ją wszyscy
+## intruzi, którzy mają ją na trasie — wspólny korytarz L1 nie może wyglądać na
+## przebyty, zanim przejdzie nim drugi intruz. Trasa wracająca na tę samą komórkę
+## liczy się jako nieprzebyta, dopóki intruz nie minie jej ostatni raz.
+func _draw_routes() -> void:
+	var intruders: Array = _snapshot["intruders"]
+	var pending := {}
+	for intruder: Dictionary in intruders:
+		var route: Array = intruder["route"]
+		var passed := int(intruder["route_index"])
+		for i in range(passed + 1, route.size()):
+			pending[route[i]] = true
 
-	var passed := int(_snapshot["intruder_route_index"])
-	for i in route.size():
-		var cell: Vector2i = route[i]
-		var color := COLOR_ROUTE_DONE if i <= passed else COLOR_ROUTE_CELL
-		draw_rect(Rect2(Vector2(cell * CELL_SIZE) + Vector2.ONE, Vector2.ONE * (CELL_SIZE - 2.0)), color, true)
+	for intruder: Dictionary in intruders:
+		for cell: Vector2i in intruder["route"]:
+			var color := COLOR_ROUTE_CELL if pending.has(cell) else COLOR_ROUTE_DONE
+			draw_rect(Rect2(Vector2(cell * CELL_SIZE) + Vector2.ONE, Vector2.ONE * (CELL_SIZE - 2.0)), color, true)
 
-	if route.size() >= 2:
+	for intruder: Dictionary in intruders:
+		var route: Array = intruder["route"]
+		if route.size() < 2:
+			continue
 		var points := PackedVector2Array()
 		for cell: Vector2i in route:
 			points.append(_cell_center(cell))
 		draw_polyline(points, COLOR_ROUTE_LINE, 2.0)
 
 
+## Węzły każdego strażnika w jego kolorze; aktywny węzeł ma grubszy obrys.
 func _draw_waypoints() -> void:
-	var waypoints: Array = _snapshot["guard_waypoints"]
-	var active := int(_snapshot["guard_waypoint_index"])
-	for i in waypoints.size():
-		var cell: Vector2i = waypoints[i]
-		var top_left := Vector2(cell * CELL_SIZE) + Vector2.ONE * 4.0
-		var size := Vector2.ONE * (float(CELL_SIZE) - 8.0)
-		var thickness := 3.0 if i == active else 1.5
-		draw_rect(Rect2(top_left, size), COLOR_WAYPOINT, false, thickness)
+	var guards: Array = _snapshot["guards"]
+	for g in guards.size():
+		var guard: Dictionary = guards[g]
+		var waypoints: Array = guard["waypoints"]
+		var active := int(guard["waypoint_index"])
+		var color := WAYPOINT_COLORS[g % WAYPOINT_COLORS.size()]
+		for i in waypoints.size():
+			var cell: Vector2i = waypoints[i]
+			var top_left := Vector2(cell * CELL_SIZE) + Vector2.ONE * 4.0
+			var size := Vector2.ONE * (float(CELL_SIZE) - 8.0)
+			var thickness := 3.0 if i == active else 1.5
+			draw_rect(Rect2(top_left, size), color, false, thickness)
 
 
-## Cel intruza to ostatnia komórka jego trasy.
-func _draw_goal() -> void:
-	var route: Array = _snapshot["intruder_route"]
-	if route.is_empty():
-		return
-	var goal: Vector2i = route[route.size() - 1]
-	var center := _cell_center(goal)
-	var half := float(CELL_SIZE) * 0.34
-	draw_rect(Rect2(center - Vector2.ONE * half, Vector2.ONE * half * 2.0), COLOR_GOAL, false, 2.5)
-	draw_line(center - Vector2(half, half), center + Vector2(half, half), COLOR_GOAL, 1.5)
-	draw_line(center - Vector2(-half, half), center + Vector2(-half, half), COLOR_GOAL, 1.5)
+## Cel intruza to ostatnia komórka jego trasy. Wspólny cel rysujemy raz.
+func _draw_goals() -> void:
+	var drawn: Array[Vector2i] = []
+	for intruder: Dictionary in _snapshot["intruders"]:
+		var route: Array = intruder["route"]
+		if route.is_empty():
+			continue
+		var goal: Vector2i = route[route.size() - 1]
+		if drawn.has(goal):
+			continue
+		drawn.append(goal)
+		var center := _cell_center(goal)
+		var half := float(CELL_SIZE) * 0.34
+		draw_rect(Rect2(center - Vector2.ONE * half, Vector2.ONE * half * 2.0), COLOR_GOAL, false, 2.5)
+		draw_line(center - Vector2(half, half), center + Vector2(half, half), COLOR_GOAL, 1.5)
+		draw_line(center - Vector2(-half, half), center + Vector2(-half, half), COLOR_GOAL, 1.5)
 
 
 ## Stożki widzenia rysowane komórka po komórce tą samą regułą, której używa
@@ -175,11 +250,12 @@ func _draw_cones() -> void:
 		_snapshot["camera_facing"],
 		int(_snapshot["camera_range"]),
 		COLOR_CAMERA_CONE)
-	_draw_cone(
-		_snapshot["guard_position"],
-		_snapshot["guard_facing"],
-		int(_snapshot["guard_view_range"]),
-		_guard_cone_color(String(_snapshot["guard_state"])))
+	for guard: Dictionary in _snapshot["guards"]:
+		_draw_cone(
+			guard["position"],
+			guard["facing"],
+			int(guard["view_range"]),
+			_guard_cone_color(String(guard["state"])))
 
 
 func _draw_cone(origin: Vector2i, facing: Vector2i, view_range: int, color: Color) -> void:

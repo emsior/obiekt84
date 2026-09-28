@@ -826,6 +826,185 @@ func test_hud_panels_use_fixed_width_font() -> void:
 			.is_equal_approx(wide, 0.5)
 
 
+## Układ HUD dla **każdego** poziomu z listy: w planowaniu z widocznym
+## komunikatem odrzucenia i w nocy po `seek_to_end` (najdłuższy wynik, pełny
+## panel zdarzeń). Panel statusu ma budżet 11 wierszy (E4c).
+func test_hud_layout_fits_viewport_for_every_level() -> void:
+	var runner := scene_runner(MAIN_SCENE)
+	await runner.simulate_frames(1)
+	var scene := runner.scene()
+	var editor := scene.get_node("PlanEditor") as PlanEditor
+	var status := scene.get_node("HudLayer/Hud/StatusLabel") as Label
+
+	for index in PlanEditor.LEVEL_PATHS.size():
+		scene.call("select_level", index)
+		assert_int(editor.level_index()).is_equal(index)
+		var label := "poziom %d" % (index + 1)
+
+		# Plan: kamera upuszczona na pierwszą komórkę trasy intruza — odrzucenie.
+		var draft := editor.draft()
+		assert_bool(editor.begin_drag(draft.camera_position)).is_true()
+		editor.drag_to(draft.intruder_route[0])
+		assert_bool(editor.end_drag()).is_false()
+		assert_str(String(scene.call("plan_message"))).is_not_empty()
+		await runner.simulate_frames(1)
+		_assert_status_budget(status, label + " PLAN")
+		_assert_hud_layout(scene, label + " PLAN")
+
+		_enter_run_paused(scene)
+		scene.call("seek_to_end")
+		await runner.simulate_frames(1)
+		_assert_status_budget(status, label + " NOC")
+		_assert_hud_layout(scene, label + " NOC")
+		scene.call("return_to_plan")
+
+
+func _assert_status_budget(status: Label, label: String) -> void:
+	assert_int(status.text.split("\n").size()) \
+		.append_failure_message("%s: status ma za duzo wierszy:\n%s" % [label, status.text]) \
+		.is_less_equal(11)
+
+
+## Pasek poziomów: przyciski z tytułami, bez fokusu, poza planszą; kliknięcie
+## przez prawdziwą ścieżkę wejścia viewportu przełącza poziom w planowaniu,
+## a w nocy przyciski są nieaktywne.
+func test_level_bar_switches_level_with_mouse_in_plan_only() -> void:
+	var runner := scene_runner(MAIN_SCENE)
+	await runner.simulate_frames(2)
+	var scene := runner.scene()
+	var editor := scene.get_node("PlanEditor") as PlanEditor
+	var bar := scene.get_node("HudLayer/Hud/LevelBar") as HBoxContainer
+	var status := scene.get_node("HudLayer/Hud/StatusLabel") as Label
+
+	var buttons: Array[Button] = []
+	for child in bar.get_children():
+		if child is Button:
+			buttons.append(child as Button)
+	assert_int(buttons.size()).is_equal(PlanEditor.LEVEL_PATHS.size())
+	assert_str(buttons[0].text).is_equal(Hud.MARKER_ACTIVE + "1 · Kamera i patrol")
+	assert_str(buttons[1].text).is_equal(Hud.MARKER_INACTIVE + "2 · Synchronizacja")
+
+	# Żaden przycisk w HUD — także zagnieżdżony — nie przejmuje Spacji fokusem.
+	for button: Button in _buttons_under(scene.get_node("HudLayer/Hud")):
+		assert_int(button.focus_mode) \
+			.append_failure_message("przycisk %s moze przejac Spacje fokusem" % button.name) \
+			.is_equal(Control.FOCUS_NONE)
+
+	var board_size := float(LevelView.CELL_SIZE * 20)
+	var board := Rect2((scene.get_node("LevelL0") as Node2D).position, Vector2(board_size, board_size))
+	assert_bool(Rect2(bar.position, bar.size).intersects(board)) \
+		.append_failure_message("pasek poziomow nachodzi na plansze") \
+		.is_false()
+
+	_click_control(scene.get_viewport(), buttons[1])
+	assert_int(editor.level_index()) \
+		.append_failure_message("klikniecie w przycisk poziomu nie dotarlo do koordynatora") \
+		.is_equal(1)
+	assert_str(status.text).contains("Synchronizacja")
+	assert_str(buttons[1].text).starts_with(Hud.MARKER_ACTIVE)
+
+	_enter_run_paused(scene)
+	for button: Button in buttons:
+		assert_bool(button.disabled).is_true()
+	_click_control(scene.get_viewport(), buttons[0])
+	assert_int(editor.level_index()) \
+		.append_failure_message("w nocy przycisk poziomu nie moze nic zmienic") \
+		.is_equal(1)
+
+
+func _buttons_under(node: Node) -> Array[Button]:
+	var found: Array[Button] = []
+	for child in node.get_children():
+		if child is Button:
+			found.append(child as Button)
+		found.append_array(_buttons_under(child))
+	return found
+
+
+## Kliknięcie lewym przyciskiem w środek kontrolki przez `push_input`.
+func _click_control(viewport: Viewport, control: Control) -> void:
+	var center := control.get_global_rect().get_center()
+	for pressed: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = pressed
+		event.position = center
+		event.global_position = center
+		viewport.push_input(event, true)
+
+
+## W L1 plansza pokazuje obu strażników i obu intruzów na pozycjach ze snapshotu,
+## z numerami; w L0 jeden strażnik i jeden intruz bez numerów.
+func test_view_shows_every_actor_of_the_level() -> void:
+	var runner := scene_runner(MAIN_SCENE)
+	await runner.simulate_frames(1)
+	var scene := runner.scene()
+	var level_view := scene.get_node("LevelL0") as LevelView
+
+	scene.call("select_level", 1)
+	var snapshot: Dictionary = scene.call("plan_preview_snapshot")
+	var views: Dictionary = level_view.visible_actor_views()
+	_assert_views_match(views["guards"] as Array, snapshot["guards"] as Array, ["1", "2"])
+	_assert_views_match(views["intruders"] as Array, snapshot["intruders"] as Array, ["1", "2"])
+
+	scene.call("select_level", 0)
+	snapshot = scene.call("plan_preview_snapshot")
+	views = level_view.visible_actor_views()
+	_assert_views_match(views["guards"] as Array, snapshot["guards"] as Array, [""])
+	_assert_views_match(views["intruders"] as Array, snapshot["intruders"] as Array, [""])
+
+
+func _assert_views_match(views: Array, actors: Array, labels: Array) -> void:
+	assert_int(views.size()).is_equal(actors.size())
+	var half := Vector2.ONE * float(LevelView.CELL_SIZE) * 0.5
+	for i in actors.size():
+		var view := views[i] as ActorView
+		var cell: Vector2i = (actors[i] as Dictionary)["position"]
+		assert_vector(view.position).is_equal(Vector2(cell * LevelView.CELL_SIZE) + half)
+		assert_str(view.label()).is_equal(String(labels[i]))
+
+
+## Pula widoków aktorów nie rośnie przy przełączaniu L0 ↔ L1.
+func test_actor_view_pool_is_stable_across_level_switches() -> void:
+	var runner := scene_runner(MAIN_SCENE)
+	await runner.simulate_frames(1)
+	var scene := runner.scene()
+	var level_view := scene.get_node("LevelL0") as LevelView
+
+	scene.call("select_level", 1)
+	var count := _count_nodes(level_view)
+	for cycle in range(3):
+		scene.call("select_level", 0)
+		scene.call("select_level", 1)
+		_enter_run_paused(scene)
+		scene.call("seek_to_end")
+		scene.call("return_to_plan")
+	assert_int(_count_nodes(level_view)) \
+		.append_failure_message("pula widokow aktorow rosnie przy zmianie poziomu") \
+		.is_equal(count)
+
+
+## W 12 ticku L1 obaj strażnicy podnoszą alarm na intruzie 1 — wyróżnione są
+## komórki obu strażników i intruza.
+func test_sync_level_highlights_every_actor_of_the_tick() -> void:
+	var runner := scene_runner(MAIN_SCENE)
+	await runner.simulate_frames(1)
+	var scene := runner.scene()
+
+	scene.call("select_level", 1)
+	_enter_run_paused(scene)
+	scene.call("seek_to_tick", 12)
+	var snapshot := _simulation_of(scene).get_state_snapshot()
+	var cells: Array = scene.call("highlight_cells")
+	var guards: Array = snapshot["guards"]
+	var intruders: Array = snapshot["intruders"]
+	assert_array(cells).contains([
+		(guards[0] as Dictionary)["position"],
+		(guards[1] as Dictionary)["position"],
+		(intruders[0] as Dictionary)["position"],
+	])
+
+
 ## Warstwa prezentacji nie może zawierać fizyki: żadnych ciał, obszarów,
 ## kształtów kolizji, raycastów ani agentów nawigacji. Dotyczy to także
 ## edytora planu — trafienie w komórkę to arytmetyka, nie kolizja.
