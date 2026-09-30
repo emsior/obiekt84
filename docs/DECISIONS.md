@@ -473,3 +473,67 @@ W żadnym przypadku limit `timeout 300` nie zadziałał. Pierwszy przebieg CI po
 **Dowody:** pełne GdUnit4 231/231; mutacje (a) widok rysuje tylko aktora nr 1 → 2 errors i 4 failures, (b) start dodatkowego strażnika nie podąża za węzłem 0 → 8 failures w 2 testach, (c) wynik bez numeru intruza → 1 failure; zrzuty L1 w planie i w nocy (ticki 12, 16, 20, koniec) z prawdziwego okna gry.
 
 **Konsekwencje:** 15 nowych testów (8 w `tests/test_plan_editor.gd`, 5 w `tests/test_main_scene.gd`, 2 w `tests/test_level_data.gd`). `CLAUDE.md`, sekcja „Zakres”: zdanie o edytorze zaktualizowane poleceniem użytkownika (akceptacja planu portfolio 28.09); lista „poza zakresem” bez zmian.
+
+---
+
+## 2026-09-30 — Poziom 3 „Finał” i poprawki planszy (I3)
+
+**Kontekst:** I3 z planu domknięcia projektu jako gry do portfolio — trzeci i ostatni poziom gry. Plan zatwierdził C z warunkami W1–W9. **Rdzeń bez zmian:** 0 linii w `scripts/core/` i `scripts/actors/` — każda nowa reguła byłaby „elementem L2”, a te zostają poza zakresem. Nazwa „poziom 3 «Finał»” świadomie nie brzmi „L2”: L2 planu nadrzędnego to strefa behawioralna i cinkciarz.
+
+**Decyzja — poziom `levels/final.json`:**
+
+- Trasy:
+  - intruz 1: (0,3)→(14,3)→(14,9)→(19,9), 26 komórek;
+  - intruz 2: (0,16)→(14,16)→(14,9)→(19,9), 27 komórek;
+  - intruz 3: (5,19)→(0,19)→(0,9)→(19,9), 35 komórek.
+
+  Intruzi 1 i 2 dochodzą do skrzyżowania (14,9) w tickach 20 i 21, intruz 3 w 29.
+- Strażnicy:
+  - strażnik 1: (10,9) (14,9) (14,11) (10,11), zasięg 3;
+  - strażnik 2: (1,6) (4,6) (4,11) (1,11), zasięg 4 — łapie intruza 3 i nigdy nie widzi pary.
+- Kamera (18,16) w dół — nie widzi żadnej trasy.
+- **Lekcja:** przy dwóch strażnikach i trzech intruzach strażnik po alarmie jest zajęty (E4a, D4). Wygrana wymaga więc, żeby jeden strażnik zatrzymał dwóch intruzów **w tym samym ticku** — to jedyny wyjątek od reguły „zajęty” (E4a, D4 b).
+  - Niezależna sonda sesji B potwierdziła, że każda z 67 wygranych po przesunięciu jednego węzła ma tick z ≥ 2 intruzami wykrytymi naraz (0 wyjątków).
+  - Kamera pomaga: namierzonego intruza wystarczy zobaczyć przez jeden tick.
+
+| Plan | Wynik |
+|---|---|
+| domyślny | `INTRUDER_SUCCESS`, tick 25 — strażnik 1 łapie intruza 2 za wcześnie (`ALARM` w 18), jest zajęty, gdy intruz 1 dochodzi do skrzyżowania; strażnik 2 łapie intruza 3 w 21 |
+| R1: węzeł 1 strażnika 1 (10,9) → (8,9) | `INTRUDER_DETECTED`, tick 21 — w jednym ticku strażnik 1 zatrzymuje intruza 1 i 2, strażnik 2 intruza 3 |
+| „prawie dobre”: ten sam węzeł → (9,8) | `INTRUDER_SUCCESS`, tick 26 — strażnik 1 zatrzymuje w 20 tylko intruza 1; intruz 2 dochodzi do celu w ostatnim ticku swojej trasy |
+| R2: „prawie dobre” + kamera (12,12) w prawo | `INTRUDER_DETECTED`, tick 21 — `MARKED` intruza 2 w 16, w 20 strażnik 1 zatrzymuje intruza 1 i 2 naraz |
+| kamera (12,12) w prawo, patrole domyślne | `INTRUDER_SUCCESS`, tick 25 — sama kamera nie naprawia planu |
+
+- **Przestrzeń planów** (testy wyczerpujące na silniku, filtr `validate()`):
+  - przesunięcie jednego węzła: **67 z 3184 wygrywa (2,1%)**; wg węzła strażnik 1 — 5/16/23/23, strażnik 2 — 0/0/0/0. Dla porównania L1: 28,7%, L0: 33,7% — finał jest wyraźnie trudniejszy;
+  - sama kamera: **0 z 1280**.
+- Status HUD przy 2 × 3 mieści się w budżecie 11 wierszy z E4c: PLAN 10, noc 11.
+- **Wyróżnienia „prawie dobrego”** osobno nie dodajemy: powód `SUSPICION` nie ma ID intruza, a przypisanie wymagałoby zmiany rdzenia. W finale odróżnia je i tak wynik (intruz 2, tick 26 zamiast intruza 1, tick 25) oraz log.
+
+**Decyzja — poprawki planszy z recenzji I2:**
+
+- **P1 — oś czasu.** Horyzont = `min(max_ticks, max(40, najdłuższa trasa − 1))`, podwajanie zostaje jako bezpiecznik.
+  - Noc nie może trwać dłużej niż najdłuższa trasa: intruz robi krok co tick i nie ma postoju (E4b, D4), więc po tylu tickach każdy jest wykryty albo u celu.
+  - L0: 40 (bez zmian), L1: 42 — przegrana jest na końcu osi i kliknięcie w koniec ją pokazuje. Finał: 40.
+- **P2 — etykieta węzła 1 przy kilku strażnikach.** W planie strażnik zawsze stoi na swoim W1 i zasłaniał etykietę `k.1`. Teraz stoi ona nad komórką; w zerowym wierszu zostaje w komórce, żeby nie wyjść pod pasek poziomów. Jeden strażnik (L0) bez zmian.
+- **P3 — korekta reguły cieniowania z E4c.** Komórka trasy jest „przebyta”, gdy minęli ją wszyscy **niewykryci** intruzi, którzy mają ją na trasie. Wykryty intruz już nie idzie, więc reszta jego trasy niczego nie blokuje. W E4c korytarz L1 zostawał niebieski do końca nocy, choć intruz 2 już nim przeszedł. Gdy wszyscy są wykryci, żadna komórka nie czeka.
+
+**Dowody:**
+
+- Dwa nowe golden logi wygenerował silnik i są zgodne bajt w bajt (pełny tekst) z niezależną repliką reguł:
+  - `tests/fixtures/final_default_golden_log.txt` (tick 25);
+  - `tests/fixtures/final_solution_golden_log.txt` (R2, tick 21).
+
+  Replika odtwarza bajt w bajt wszystkie 11 golden logów w repo.
+- Pełne GdUnit4: 245/245 (liczba z przebiegu bramki w `[REVIEW-REQUEST]`).
+- **Mutacje:**
+  - (a) plan domyślny finału = R1 (start i węzeł 1 strażnika 1 razem na (8,9)) → 8 failures w 3 testach;
+  - (b) horyzont znów od 40 → 5 failures w 2 testach;
+  - (c) wykryci znów blokują cieniowanie → 1 failure;
+  - Z1, silnik (strażnik wykrywa tylko pierwszego intruza, który osiągnął próg) → 11 failures w 5 testach, w tym R1 i R2 finału oraz oba testy podwójnego wykrycia z E4a. Podwójne zatrzymanie pilnują teraz także testy niezdegenerowane (różne pozycje, próg 2 i próg 1 z namierzenia).
+
+**Konsekwencje:**
+
+- 14 nowych testów, 245 łącznie: 9 w `tests/test_level_final.gd`, 4 w `tests/test_main_scene.gd`, 1 w `tests/test_plan_editor.gd`.
+- Jedyna zmiana istniejącego testu: lista tytułów w `test_level_list_starts_with_default_level` dostaje „Finał”.
+- Gra ma trzy poziomy; `PlanEditor.LEVEL_PATHS` kończy się na `final.json`.

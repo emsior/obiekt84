@@ -4,10 +4,13 @@
 ## limitu ticków i kopii event logu. Nie liczy niczego na potrzeby logiki i nie
 ## dotyka stanu domenowego.
 ##
-## Skala: oś pokazuje domyślnie pierwsze [constant DEFAULT_HORIZON] ticków, bo
+## Skala: oś pokazuje co najmniej [constant DEFAULT_HORIZON] ticków, bo
 ## incydenty L0 kończą się w okolicach 20–40 ticka, a limit scenariusza wynosi
 ## 400 — rozciąganie osi do limitu ścisnęłoby cały przebieg w lewy margines.
-## Gdy przebieg wyjdzie poza horyzont, ten podwaja się do granicy `max_ticks`.
+## Horyzont obejmuje od razu najdłuższą trasę intruza: noc nie może trwać dłużej,
+## bo intruz robi krok co tick i nie ma postoju (`docs/DECISIONS.md`, E4b, I3),
+## więc wynik zawsze mieści się na osi. Gdy przebieg mimo to wyjdzie poza
+## horyzont, ten podwaja się do granicy `max_ticks`.
 class_name TimelineView
 extends Node2D
 
@@ -36,7 +39,7 @@ var _terminal_tick := -1
 ## to tick zakończenia przebiegu albo -1, gdy incydent trwa.
 func render(snapshot: Dictionary, event_ticks: Array[int], terminal_tick: int) -> void:
 	_tick = int(snapshot["tick"])
-	_horizon = _compute_horizon(int(snapshot["max_ticks"]), _tick)
+	_horizon = _compute_horizon(int(snapshot["max_ticks"]), _tick, night_length_bound(snapshot))
 	_event_ticks = event_ticks
 	_terminal_tick = terminal_tick
 	queue_redraw()
@@ -62,8 +65,16 @@ func tick_at_global_point(global_point: Vector2) -> int:
 	return int(roundf(float(_horizon) * x / WIDTH))
 
 
-static func _compute_horizon(max_ticks: int, tick: int) -> int:
-	var horizon := mini(max_ticks, DEFAULT_HORIZON)
+## Najdłuższa możliwa noc według tras w snapshocie: ostatni indeks najdłuższej trasy.
+static func night_length_bound(snapshot: Dictionary) -> int:
+	var bound := 0
+	for intruder: Dictionary in snapshot["intruders"]:
+		bound = maxi(bound, (intruder["route"] as Array).size() - 1)
+	return bound
+
+
+static func _compute_horizon(max_ticks: int, tick: int, night_bound: int = 0) -> int:
+	var horizon := mini(max_ticks, maxi(DEFAULT_HORIZON, night_bound))
 	while tick > horizon and horizon < max_ticks:
 		horizon = mini(max_ticks, horizon * 2)
 	return maxi(horizon, 1)

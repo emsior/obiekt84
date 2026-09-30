@@ -70,6 +70,7 @@ Bronisz obiektu przed intruzami, którzy idą jawnymi trasami do celu (żółty 
 |---|---|---|
 | 1 · Kamera i patrol | 1 strażnik, 1 intruz, kamera | kamera namierza, strażnik zatrzymuje |
 | 2 · Synchronizacja | 2 strażników, 2 intruzów na tej samej drodze, kamera | strażnik po alarmie jest zajęty — dwóch strażników na jednego intruza to jeden zmarnowany |
+| 3 · Finał | 2 strażników, 3 intruzów, kamera | jeden strażnik musi zatrzymać dwóch intruzów w tym samym ticku; kamera pomaga, bo namierzonego wystarczy zobaczyć raz |
 
 Zmiana poziomu zaczyna go od planu domyślnego; plan poprzedniego poziomu nie jest zachowywany.
 
@@ -171,7 +172,7 @@ $env:GODOT_BIN = 'C:\sciezka\do\Godot_v4.7.2-stable_win64_console.exe'
 "%GODOT_BIN%" --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a tests --ignoreHeadlessMode
 ```
 
-Wynik ostatniego uruchomienia: **231 przypadków testowych, 0 błędów, 0 failures, 0 flaky, 0 skipped, 0 orphans, exit code 0.**
+Wynik ostatniego uruchomienia: **245 przypadków testowych, 0 błędów, 0 failures, 0 flaky, 0 skipped, 0 orphans, exit code 0.**
 
 Po dodaniu nowego skryptu z `class_name` (np. `PlanEditor`) trzeba raz odświeżyć cache klas globalnych: `"%GODOT_BIN%" --headless --path . --import`. CI robi ten krok przed testami.
 
@@ -189,8 +190,8 @@ Raporty XML i HTML lądują w `reports/` (katalog ignorowany przez Git).
 
 ### Regresja golden log
 
-`tests/test_l0_golden_log.gd`, `tests/test_multi_actor.gd` i `tests/test_level_l1.gd` porównują bieżące przebiegi z **dziewięcioma** zatwierdzonymi
-artefaktami — po jednym na każdy terminalny wynik silnika L0, dwa dla zagadki (od L1-C), dwa dla wielu aktorów (od E4a) i dwa dla poziomu L1 (od E4b):
+`tests/test_l0_golden_log.gd`, `tests/test_multi_actor.gd`, `tests/test_level_l1.gd` i `tests/test_level_final.gd` porównują bieżące przebiegi z **jedenastoma** zatwierdzonymi
+artefaktami — po jednym na każdy terminalny wynik silnika L0, dwa dla zagadki (od L1-C), dwa dla wielu aktorów (od E4a), dwa dla poziomu L1 (od E4b) i dwa dla finału (od I3):
 
 | Fixture | Ścieżka | Outcome |
 |---|---|---|
@@ -203,6 +204,8 @@ artefaktami — po jednym na każdy terminalny wynik silnika L0, dwa dla zagadki
 | `tests/fixtures/multi_2x2_one_escapes_golden_log.txt` | 2 × 2: jeden intruz zatrzymany, drugi ucieka w tym samym ticku | `INTRUDER_SUCCESS`, tick 25 |
 | `tests/fixtures/l1_sync_default_golden_log.txt` | L1, plan domyślny: obaj strażnicy zatrzymują pierwszego intruza, drugi ucieka | `INTRUDER_SUCCESS`, tick 42 |
 | `tests/fixtures/l1_sync_solution_golden_log.txt` | L1, rozwiązanie R3: patrol strażnika 2 przestawiony + kamera `(3,10)` w dół | `INTRUDER_DETECTED`, tick 36 |
+| `tests/fixtures/final_default_golden_log.txt` | Finał, plan domyślny: strażnik 1 łapie intruza 2 za wcześnie, intruz 1 ucieka | `INTRUDER_SUCCESS`, tick 25 |
+| `tests/fixtures/final_solution_golden_log.txt` | Finał, R2: kamera `(12,12)` w prawo namierza intruza 2, strażnik 1 zatrzymuje intruza 1 i 2 w tym samym ticku | `INTRUDER_DETECTED`, tick 21 |
 
 Warianty sukcesu i limitu to te same dane z `ScenarioL0.create()` z jednym świadomie
 zmienionym polem (odpowiednio: mniejszy zasięg widzenia strażnika, krótszy `max_ticks`).
@@ -280,6 +283,12 @@ Incydent z `ScenarioL0.create()` kończy się w 38 ticku wykryciem intruza przez
 - Poziom L1 „Synchronizacja” (`levels/l1_synchronizacja.json`): dwóch strażników, dwóch intruzów na tej samej drodze, jedna kamera. W planie domyślnym obaj strażnicy zatrzymują pierwszego intruza w tym samym ticku, a drugi dochodzi do celu. Trzy rozwiązania referencyjne, jedno „prawie dobre” i przestrzeń planów (914 z 3184 przesunięć jednego węzła wygrywa, sama kamera 0 z 1396) pilnuje `tests/test_level_l1.gd`.
 - Tempo intruza wynika z długości trasy — format nie ma postoju (`docs/DECISIONS.md`, 2026-09-28, E4b).
 - Gra ładuje nadal tylko zagadkę; wybór poziomu i edycja wielu patroli to E4c.
+
+## Zakres I3 — poziom 3 „Finał”
+
+- Poziom `levels/final.json`: dwóch strażników, trzech intruzów, kamera. Dwaj intruzi dochodzą do skrzyżowania niemal razem — strażnik po alarmie jest zajęty, więc jeden strażnik musi zatrzymać obu w tym samym ticku. Plan domyślny, dwa rozwiązania referencyjne, plan „prawie dobry” i przestrzeń planów (67 z 3184 przesunięć jednego węzła wygrywa, sama kamera 0 z 1280) pilnuje `tests/test_level_final.gd`.
+- Oś czasu od razu obejmuje najdłuższą trasę intruza — wynik zawsze mieści się na osi. Przy kilku strażnikach numer węzła 1 stoi nad komórką. Trasy wykrytych intruzów nie blokują odcienia „przebyta”.
+- Rdzeń bez zmian (`docs/DECISIONS.md`, 2026-09-30, I3).
 
 ## Zakres E4c — wielu aktorów w grze i wybór poziomu
 
@@ -367,7 +376,7 @@ scripts/presentation/ widok poziomu, widok podmiotu, edytor planu, koordynator f
 scripts/ui/          HUD
 scenes/              main.tscn, level_l0.tscn
 tests/               testy GdUnit4
-tests/fixtures/      dziewięć zatwierdzonych golden logów (trzy wyniki L0, dwa plany zagadki, dwa scenariusze 2×2, dwa plany L1)
+tests/fixtures/      jedenaście zatwierdzonych golden logów (trzy wyniki L0, dwa plany zagadki, dwa scenariusze 2×2, dwa plany L1, dwa plany finału)
 docs/                MVP_L0, ARCHITECTURE, DECISIONS, PLAYTEST
 addons/gdUnit4/      vendorowany plugin w przypiętej wersji 6.2.1
 ```

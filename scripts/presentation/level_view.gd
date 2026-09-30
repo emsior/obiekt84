@@ -179,18 +179,10 @@ func _draw_grid(grid_size: Vector2i) -> void:
 
 
 ## Trasy intruzów: subtelnie podświetlone komórki plus linia prowadząca każdej
-## trasy. Komórka ma odcień „przebyta” dopiero wtedy, gdy minęli ją wszyscy
-## intruzi, którzy mają ją na trasie — wspólny korytarz L1 nie może wyglądać na
-## przebyty, zanim przejdzie nim drugi intruz. Trasa wracająca na tę samą komórkę
-## liczy się jako nieprzebyta, dopóki intruz nie minie jej ostatni raz.
+## trasy. Odcień „przebyta” wynika z [method pending_route_cells].
 func _draw_routes() -> void:
 	var intruders: Array = _snapshot["intruders"]
-	var pending := {}
-	for intruder: Dictionary in intruders:
-		var route: Array = intruder["route"]
-		var passed := int(intruder["route_index"])
-		for i in range(passed + 1, route.size()):
-			pending[route[i]] = true
+	var pending := pending_route_cells(intruders)
 
 	for intruder: Dictionary in intruders:
 		for cell: Vector2i in intruder["route"]:
@@ -205,6 +197,24 @@ func _draw_routes() -> void:
 		for cell: Vector2i in route:
 			points.append(_cell_center(cell))
 		draw_polyline(points, COLOR_ROUTE_LINE, 2.0)
+
+
+## Komórki tras, które ktoś jeszcze ma przed sobą (klucze słownika). Komórka jest
+## „przebyta” dopiero wtedy, gdy minęli ją wszyscy **niewykryci** intruzi, którzy
+## mają ją na trasie — wspólny korytarz L1 nie może wyglądać na przebyty, zanim
+## przejdzie nim drugi intruz. Wykryty intruz już nie idzie, więc jego reszta trasy
+## niczego nie blokuje (I3). Trasa wracająca na tę samą komórkę liczy się jako
+## nieprzebyta, dopóki intruz nie minie jej ostatni raz.
+static func pending_route_cells(intruders: Array) -> Dictionary:
+	var pending := {}
+	for intruder: Dictionary in intruders:
+		if String(intruder["state"]) == IntruderScript.STATE_DETECTED:
+			continue
+		var route: Array = intruder["route"]
+		var passed := int(intruder["route_index"])
+		for i in range(passed + 1, route.size()):
+			pending[route[i]] = true
+	return pending
 
 
 ## Węzły każdego strażnika w jego kolorze; aktywny węzeł ma grubszy obrys.

@@ -157,7 +157,7 @@ Sześć skryptów, jasno rozdzielonych odpowiedzialnościami:
 | `scripts/presentation/plan_editor.gd` | edytor planu: właściciel roboczej kopii `ScenarioL0` (draftu) i bieżącego poziomu z listy `LEVEL_PATHS` (plan domyślny, tytuł, opis), przeciąganie węzłów każdego strażnika i kamery, obrót kamery; rysuje ścieżki patroli |
 | `scripts/presentation/level_view.gd` | rysuje planszę, wszystkich aktorów z list snapshotu, trasy, cele i stożki; dla aktorów 2..N trzyma pulę dodatkowych `ActorView` |
 | `scripts/presentation/actor_view.gd` | placeholder jednego aktora: kółko, kierunek, opcjonalny numer |
-| `scripts/presentation/timeline_view.gd` | rysuje oś czasu przebiegu; odwzorowuje piksel na tick |
+| `scripts/presentation/timeline_view.gd` | rysuje oś czasu przebiegu; odwzorowuje piksel na tick; horyzont obejmuje od razu najdłuższą trasę intruza (noc nie trwa dłużej, bo intruz robi krok co tick bez postoju) |
 | `scripts/ui/hud.gd` | pasywny HUD: wyświetla to, co dostanie, i emituje intencje sygnałami (w tym wybór poziomu z paska `LevelBar`) |
 
 Tylko koordynator dotyka `Simulation`. Edytor planu nie zna `Simulation` ani snapshotu — zmienia draft i ogłasza zmianę albo odrzucenie sygnałem. Widoki i HUD dostają gotowe dane i nie decydują o niczym: `level_view` dostaje listę komórek do wyróżnienia, `timeline_view` listę ticków ze zdarzeniami, HUD słownik `ui_state`. HUD nie zna FSM ani reguł — nie interpretuje zdarzeń, tylko oznacza wiersze wskazane przez koordynatora.

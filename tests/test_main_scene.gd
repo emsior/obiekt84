@@ -984,6 +984,87 @@ func test_actor_view_pool_is_stable_across_level_switches() -> void:
 		.is_equal(count)
 
 
+## Pula widoków aktorów jest stała przy przełączaniu przez **wszystkie** poziomy —
+## finał jest pierwszym z trzema intruzami (I3).
+func test_actor_view_pool_is_stable_across_every_level() -> void:
+	var runner := scene_runner(MAIN_SCENE)
+	await runner.simulate_frames(1)
+	var scene := runner.scene()
+	var level_view := scene.get_node("LevelL0") as LevelView
+
+	var counts: Array[int] = []
+	for cycle in range(2):
+		for index in PlanEditor.LEVEL_PATHS.size():
+			scene.call("select_level", index)
+			_enter_run_paused(scene)
+			scene.call("seek_to_end")
+			scene.call("return_to_plan")
+		counts.append(_count_nodes(level_view))
+	assert_int(counts[1]) \
+		.append_failure_message("pula widokow aktorow rosnie przy przejsciu przez poziomy") \
+		.is_equal(counts[0])
+
+
+## Horyzont osi czasu obejmuje od razu najdłuższą trasę: w L1 przegrana w 42 ticku
+## jest na końcu osi i kliknięcie w koniec pokazuje wynik (I3). L0 i finał: 40.
+func test_timeline_horizon_covers_the_longest_route() -> void:
+	var runner := scene_runner(MAIN_SCENE)
+	await runner.simulate_frames(1)
+	var scene := runner.scene()
+	var timeline := scene.get_node("Timeline") as TimelineView
+
+	var expected_horizons: Array[int] = [40, 42, 40]
+	for index in PlanEditor.LEVEL_PATHS.size():
+		scene.call("select_level", index)
+		_enter_run_paused(scene)
+		assert_int(timeline.horizon()) \
+			.append_failure_message("poziom %d: inny horyzont osi" % (index + 1)) \
+			.is_equal(expected_horizons[index])
+		scene.call("return_to_plan")
+
+	scene.call("select_level", 1)
+	_enter_run_paused(scene)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	# Pół piksela przed prawą krawędzią: `Rect2.has_point` nie obejmuje samej krawędzi.
+	click.global_position = timeline.global_position + Vector2(TimelineView.WIDTH - 0.5, 13.0)
+	scene.call("_unhandled_input", click)
+	assert_int(_simulation_of(scene).get_tick()).is_equal(42)
+	assert_str(_simulation_of(scene).get_outcome()).is_equal(SimulationState.OUTCOME_INTRUDER_SUCCESS)
+
+
+## Funkcja horyzontu: limit scenariusza zawsze wygrywa, podwajanie zostaje bezpiecznikiem.
+func test_timeline_horizon_function_respects_limits() -> void:
+	assert_int(TimelineView._compute_horizon(400, 0, 0)).is_equal(40)
+	assert_int(TimelineView._compute_horizon(400, 0, 42)).is_equal(42)
+	assert_int(TimelineView._compute_horizon(400, 0, 34)).is_equal(40)
+	assert_int(TimelineView._compute_horizon(20, 0, 42)).is_equal(20)
+	assert_int(TimelineView._compute_horizon(400, 50, 42)).is_equal(84)
+
+
+## Wykryty intruz już nie idzie, więc jego reszta trasy nie blokuje odcienia
+## „przebyta” (I3). W trakcie nocy L1 korytarz przed intruzem 2 zostaje nieprzebyty.
+func test_detected_intruders_do_not_hold_back_passed_route_cells() -> void:
+	var runner := scene_runner(MAIN_SCENE)
+	await runner.simulate_frames(1)
+	var scene := runner.scene()
+
+	scene.call("select_level", 1)
+	_enter_run_paused(scene)
+	scene.call("seek_to_tick", 20)
+	var during := LevelView.pending_route_cells(_simulation_of(scene).get_state_snapshot()["intruders"])
+	assert_bool(during.has(Vector2i(10, 10))) \
+		.append_failure_message("korytarz przed intruzem 2 wyglada na przebyty") \
+		.is_true()
+
+	scene.call("seek_to_end")
+	var after := LevelView.pending_route_cells(_simulation_of(scene).get_state_snapshot()["intruders"])
+	assert_bool(after.is_empty()) \
+		.append_failure_message("trasa wykrytego intruza 1 blokuje odcien: %s" % str(after.keys())) \
+		.is_true()
+
+
 ## W 12 ticku L1 obaj strażnicy podnoszą alarm na intruzie 1 — wyróżnione są
 ## komórki obu strażników i intruza.
 func test_sync_level_highlights_every_actor_of_the_tick() -> void:

@@ -1,0 +1,37 @@
+{
+  "format_version": 2,
+  "title": "Finał",
+  "briefing": "Dwaj intruzi dochodzą do skrzyżowania niemal razem, trzeci później. Jeden strażnik musi zatrzymać dwóch w tym samym ticku.",
+  "grid": [20, 20],
+  "guards": [
+    {
+      "start": [10, 9],
+      "facing": [1, 0],
+      "view_range": 3,
+      "waypoints": [[10, 9], [14, 9], [14, 11], [10, 11]]
+    },
+    {
+      "start": [1, 6],
+      "facing": [1, 0],
+      "view_range": 4,
+      "waypoints": [[1, 6], [4, 6], [4, 11], [1, 11]]
+    }
+  ],
+  "intruders": [
+    {
+      "route_corners": [[0, 3], [14, 3], [14, 9], [19, 9]]
+    },
+    {
+      "route_corners": [[0, 16], [14, 16], [14, 9], [19, 9]]
+    },
+    {
+      "route_corners": [[5, 19], [0, 19], [0, 9], [19, 9]]
+    }
+  ],
+  "camera": {
+    "position": [18, 16],
+    "facing": [0, 1],
+    "range": 5
+  },
+  "max_ticks": 400
+}

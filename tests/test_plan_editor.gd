@@ -444,7 +444,7 @@ func test_level_list_starts_with_default_level() -> void:
 	assert_int(editor.level_index()).is_equal(0)
 	assert_str(editor.level_title()).is_equal("Kamera i patrol")
 	assert_str(editor.level_briefing()).is_not_empty()
-	assert_array(editor.level_titles()).is_equal(["Kamera i patrol", "Synchronizacja"])
+	assert_array(editor.level_titles()).is_equal(["Kamera i patrol", "Synchronizacja", "Finał"])
 
 
 func test_select_level_loads_level_default_plan() -> void:
@@ -559,3 +559,23 @@ func test_player_can_win_sync_level_through_editor() -> void:
 		.is_equal(SimulationState.OUTCOME_INTRUDER_DETECTED)
 	assert_int(_simulation_of(scene).get_tick()).is_equal(40)
 	assert_str(outcome.text).is_equal("OBIEKT ZABEZPIECZONY  —  tick 40")
+
+
+## Przy kilku strażnikach etykieta węzła 1 stoi nad komórką — w planie strażnik
+## stoi na swoim W1 i zasłaniał ją (I3). W zerowym wierszu zostaje w komórce, żeby
+## nie wyjść nad planszę pod pasek poziomów. Jeden strażnik: jak w L1-A.
+func test_first_waypoint_label_sits_above_the_guard() -> void:
+	var cell := Vector2i(10, 9)
+	var top := float(cell.y * LevelView.CELL_SIZE)
+	var in_cell := Vector2(cell * LevelView.CELL_SIZE) + Vector2(1.0, float(PlanEditor.LABEL_FONT_SIZE) - 2.0)
+
+	assert_float(PlanEditor.label_origin(cell, 0, true).y) \
+		.append_failure_message("etykieta k.1 powinna stac nad komorka") \
+		.is_less(top)
+	assert_vector(PlanEditor.label_origin(cell, 1, true)).is_equal(in_cell)
+	assert_vector(PlanEditor.label_origin(cell, 0, false)).is_equal(in_cell)
+
+	var row_zero := Vector2i(5, 0)
+	assert_vector(PlanEditor.label_origin(row_zero, 0, true)) \
+		.append_failure_message("etykieta w zerowym wierszu wyszlaby nad plansze") \
+		.is_equal(Vector2(row_zero * LevelView.CELL_SIZE) + Vector2(1.0, float(PlanEditor.LABEL_FONT_SIZE) - 2.0))

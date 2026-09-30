@@ -52,6 +52,7 @@ const COLOR_LABEL_OUTLINE := Color(0.05, 0.06, 0.08, 0.95)
 const LEVEL_PATHS: Array[String] = [
 	"res://levels/puzzle_01.json",
 	"res://levels/l1_synchronizacja.json",
+	"res://levels/final.json",
 ]
 ## Poziom startowy. Równość z `LEVEL_PATHS[0]` pilnuje test.
 const DEFAULT_LEVEL_PATH := "res://levels/puzzle_01.json"
@@ -328,13 +329,24 @@ func _draw_waypoint_labels(guard: int) -> void:
 	var many := _draft.guard_count() > 1
 	var color := LABEL_COLORS[guard % LABEL_COLORS.size()]
 	for i in waypoints.size():
-		var origin := Vector2(waypoints[i] * LevelView.CELL_SIZE) + Vector2(1.0, float(LABEL_FONT_SIZE) - 2.0)
+		var origin := label_origin(waypoints[i], i, many)
 		var text := "%d.%d" % [guard + 1, i + 1] if many else "%d" % (i + 1)
 		# Ciemny obrys odcina cyfrę od stożka i od strażnika stojącego na węźle 1.
 		draw_string_outline(Hud.MONOSPACE_FONT, origin, text,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, 4, COLOR_LABEL_OUTLINE)
 		draw_string(Hud.MONOSPACE_FONT, origin, text,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, color)
+
+
+## Linia bazowa etykiety węzła [param index] stojącego na [param cell] (piksele planszy).
+## W planie strażnik zawsze stoi na swoim węźle 1, więc przy kilku strażnikach
+## etykieta `k.1` idzie nad komórkę, poza koło aktora. W zerowym wierszu zostaje
+## w komórce, żeby nie wyjść nad planszę (pod pasek poziomów).
+static func label_origin(cell: Vector2i, index: int, many: bool) -> Vector2:
+	var top_left := Vector2(cell * LevelView.CELL_SIZE)
+	if many and index == 0 and cell.y > 0:
+		return top_left + Vector2(1.0, -2.0)
+	return top_left + Vector2(1.0, float(LABEL_FONT_SIZE) - 2.0)
 
 
 func _draw_ghost() -> void:
