@@ -65,6 +65,11 @@ const COLOR_NEUTRAL := Color(0.82, 0.84, 0.88, 1.0)
 ## Komunikat odrzuconej edycji planu.
 const COLOR_REJECTED := Color(0.95, 0.35, 0.30, 1.0)
 
+## Stopka z wersją gry i marką. Wersja pochodzi z `application/config/version`
+## w project.godot, więc gra i tag wydania mają jedno źródło.
+const FOOTER_BRAND := "Proch PC"
+const FOOTER_FONT_SIZE := 13
+
 const SUBTITLE_PLAN := "Faza planowania — ustaw patrol i kamerę, potem uruchom noc"
 const SUBTITLE_RUN := "Noc — deterministyczny przebieg twojego planu"
 
@@ -109,6 +114,7 @@ const LEGEND_RUN := """Sterowanie — noc
 @onready var _outcome_label: Label = $OutcomeLabel
 @onready var _legend_label: Label = $LegendLabel
 @onready var _log_label: Label = $LogLabel
+@onready var _footer_label: Label = $FooterLabel
 
 var _speed_buttons: Array[Button] = []
 
@@ -148,6 +154,18 @@ func _ready() -> void:
 	_scenario_label.clip_text = true
 	_legend_label.text = LEGEND_PLAN
 	_apply_monospace_font()
+
+	_footer_label.text = footer_text()
+	_footer_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_footer_label.focus_mode = Control.FOCUS_NONE
+	_footer_label.add_theme_font_size_override("font_size", FOOTER_FONT_SIZE)
+	_footer_label.add_theme_color_override("font_color", COLOR_SUBTITLE)
+
+
+## Tekst stopki: „v<wersja z project.godot> · Proch PC”.
+static func footer_text() -> String:
+	var version := String(ProjectSettings.get_setting("application/config/version", ""))
+	return "v%s · %s" % [version, FOOTER_BRAND]
 
 
 ## [param ui_state] zawiera flagi prezentacji: phase, plan_message, running,

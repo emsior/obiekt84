@@ -21,6 +21,8 @@ const TICKS_PER_CYCLE := 5
 const VIEWPORT_WIDTH := 1280.0
 const VIEWPORT_HEIGHT := 800.0
 const HUD_COLUMN_LEFT := 620.0
+## Zapas na podpisy osi czasu nad i pod paskiem (timeline_view.gd: y = -6 i HEIGHT + 14).
+const TIMELINE_LABEL_ROOM := 20.0
 
 ## Przebieg planu domyslnego (tests/fixtures/l0_puzzle_default_golden_log.txt).
 const PUZZLE_TERMINAL_TICK := 40
@@ -863,6 +865,65 @@ func _assert_status_budget(status: Label, label: String) -> void:
 	assert_int(status.text.split("\n").size()) \
 		.append_failure_message("%s: status ma za duzo wierszy:\n%s" % [label, status.text]) \
 		.is_less_equal(11)
+
+
+## Stopka (I4): wersja z project.godot i marka, bez myszy i fokusu. Nie może
+## nachodzić na planszę, oś czasu z podpisami, pasek poziomów, panel zdarzeń
+## ani słupek HUD — dla każdego poziomu w planowaniu i po zakończonej nocy.
+func test_footer_shows_version_and_stays_clear_of_board_and_log() -> void:
+	var runner := scene_runner(MAIN_SCENE)
+	await runner.simulate_frames(1)
+	var scene := runner.scene()
+	var footer := scene.get_node("HudLayer/Hud/FooterLabel") as Label
+
+	assert_str(footer.text).is_equal("v1.0 · Proch PC")
+	assert_int(footer.mouse_filter) \
+		.append_failure_message("stopka przechwytuje mysz") \
+		.is_equal(Control.MOUSE_FILTER_IGNORE)
+	assert_int(footer.focus_mode) \
+		.append_failure_message("stopka moze przejac fokus") \
+		.is_equal(Control.FOCUS_NONE)
+
+	var board_size := float(LevelView.CELL_SIZE * 20)
+	var board := Rect2((scene.get_node("LevelL0") as Node2D).position,
+		Vector2(board_size, board_size))
+	# Oś razem z podpisami: „przebieg…” nad paskiem, „tick 0” i horyzont pod nim.
+	var timeline := scene.get_node("Timeline") as TimelineView
+	var timeline_rect := Rect2(timeline.position + Vector2(0.0, -TIMELINE_LABEL_ROOM),
+		Vector2(TimelineView.WIDTH, TimelineView.HEIGHT + TIMELINE_LABEL_ROOM * 2.0))
+	var hud_column := Rect2(Vector2(HUD_COLUMN_LEFT, 0.0),
+		Vector2(VIEWPORT_WIDTH - HUD_COLUMN_LEFT, VIEWPORT_HEIGHT))
+	var others := {
+		"plansza": board,
+		"os czasu": timeline_rect,
+		"slupek HUD": hud_column,
+		"pasek poziomow": (scene.get_node("HudLayer/Hud/LevelBar") as Control).get_global_rect(),
+		"panel zdarzen": (scene.get_node("HudLayer/Hud/LogLabel") as Control).get_global_rect(),
+	}
+
+	for index in PlanEditor.LEVEL_PATHS.size():
+		scene.call("select_level", index)
+		await runner.simulate_frames(1)
+		_assert_footer_clear(footer, others, "poziom %d PLAN" % (index + 1))
+
+		_enter_run_paused(scene)
+		scene.call("seek_to_end")
+		await runner.simulate_frames(1)
+		_assert_footer_clear(footer, others, "poziom %d NOC" % (index + 1))
+		scene.call("return_to_plan")
+
+
+func _assert_footer_clear(footer: Label, others: Dictionary, label: String) -> void:
+	var rect := footer.get_global_rect()
+	var viewport := Rect2(Vector2.ZERO, Vector2(VIEWPORT_WIDTH, VIEWPORT_HEIGHT))
+	assert_bool(viewport.encloses(rect)) \
+		.append_failure_message("%s: stopka wychodzi poza viewport: %s" % [label, str(rect)]) \
+		.is_true()
+	for name: String in others:
+		assert_bool(rect.intersects(others[name])) \
+			.append_failure_message("%s: stopka naklada sie na %s: %s x %s" % [
+				label, name, str(rect), str(others[name])]) \
+			.is_false()
 
 
 ## Pasek poziomów: przyciski z tytułami, bez fokusu, poza planszą; kliknięcie

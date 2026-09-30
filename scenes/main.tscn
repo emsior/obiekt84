@@ -173,3 +173,11 @@ offset_left = 620.0
 offset_top = 558.0
 offset_right = 1260.0
 offset_bottom = 792.0
+
+[node name="FooterLabel" type="Label" parent="HudLayer/Hud"]
+layout_mode = 0
+offset_left = 32.0
+offset_top = 768.0
+offset_right = 592.0
+offset_bottom = 792.0
+horizontal_alignment = 2

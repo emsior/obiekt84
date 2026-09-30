@@ -1,66 +1,18 @@
 # OBIEKT '84
 
-Gracz projektuje system ochrony tajnego retrofuturystycznego obiektu, uruchamia deterministyczną symulację infiltracji i poprawia zabezpieczenia po analizie wyniku.
+**Gra logiczna o planowaniu ochrony.** Bronisz tajnego obiektu przed intruzami, którzy idą jawnymi, stałymi trasami. Rozstawiasz patrole strażników i kamerę, uruchamiasz noc, patrzysz, gdzie obrona pękła, i poprawiasz plan. Symulacja jest deterministyczna: ten sam plan zawsze daje tę samą noc.
 
-To repozytorium zawiera **pionowy wycinek L0** — incydent, którego logika działa deterministycznie bez UI — oraz **iterację L1-A „PLAN → RUN”**: gracz ustawia patrol strażnika i kamerę, ogląda deterministyczną noc i poprawia plan po wyniku.
+**Zagraj w przeglądarce:** <https://emsior.github.io/obiekt84/> — nic nie trzeba instalować, wystarczy mysz (z klawiatury przydaje się najwyżej Spacja).
 
-**Status:** L0 domknięty — wszystkie kryteria z [docs/MVP_L0.md](docs/MVP_L0.md) spełnione. L1-A zaimplementowana; kryteria i ich stan są w sekcji „L1-A” tego samego dokumentu.
+| Poziom | Plan domyślny | Noc planu domyślnego | Noc po poprawce planu |
+|---|---|---|---|
+| 1 · Kamera i patrol | ![Poziom 1, plan domyślny](docs/media/01_l0_plan.png) | ![Poziom 1: DANE WYKRADZIONE, tick 40](docs/media/02_l0_dane_wykradzione_t40.png) | ![Poziom 1: OBIEKT ZABEZPIECZONY, tick 32](docs/media/03_l0_obiekt_zabezpieczony_t32.png) |
+| 2 · Synchronizacja | ![Poziom 2, plan domyślny](docs/media/04_l1_plan.png) | ![Poziom 2: DANE WYKRADZIONE — intruz 2, tick 42](docs/media/05_l1_dane_wykradzione_t42.png) | ![Poziom 2: OBIEKT ZABEZPIECZONY, tick 40](docs/media/06_l1_obiekt_zabezpieczony_t40.png) |
+| 3 · Finał | ![Poziom 3, plan domyślny](docs/media/07_final_plan.png) | ![Poziom 3: DANE WYKRADZIONE — intruz 1, tick 25](docs/media/08_final_dane_wykradzione_t25.png) | ![Poziom 3: OBIEKT ZABEZPIECZONY, tick 21](docs/media/09_final_obiekt_zabezpieczony_t21.png) |
 
-## Wymagania
+Poprawki na zrzutach: poziom 1 — kamera na `(12,9)` w dół i węzeł 3 z `(16,7)` na `(16,8)`; poziom 2 — węzeł 2.2 z `(17,9)` na `(17,8)`; poziom 3 — węzeł 1.1 z `(10,9)` na `(8,9)`. Zrzuty 1280 × 800 nagrane wbudowanym Movie Makerem Godota.
 
-| Element | Wersja |
-|---|---|
-| Godot | **4.7.2.stable.official** (wykryta i używana lokalnie) |
-| Język | GDScript |
-| Framework testów | **GdUnit4 6.2.1**, tag `v6.2.1`, vendorowany w `addons/gdUnit4/` |
-
-Źródło GdUnit4: <https://github.com/godot-gdunit-labs/gdUnit4>, archiwum przypiętego tagu `v6.2.1`.
-
-Plugin jest w repozytorium świadomie — CI i kolejne sesje nie muszą go pobierać. Wersji nie zmieniamy bez wpisu w [docs/DECISIONS.md](docs/DECISIONS.md).
-
-## Otwarcie projektu
-
-1. Uruchom Godot 4.7.x.
-2. **Import** → wskaż `project.godot` w katalogu tego repozytorium.
-3. GdUnit4 jest już zarejestrowany w `project.godot`; zakładka **gdUnitConsole** pojawia się na dolnym panelu edytora.
-
-## Uruchomienie
-
-W edytorze: **F5** (scena główna to `res://scenes/main.tscn`).
-
-Z terminala, podstawiając własną ścieżkę do binarki Godota:
-
-```bash
-"%GODOT_BIN%" --path .
-```
-
-Build Web: <https://emsior.github.io/obiekt84/>.
-
-### Build Web lokalnie
-
-Preset `Web` jest w `export_presets.cfg`: **bez wątków** (`variant/thread_support=false`), bez rozszerzeń natywnych, bez PWA.
-Build jednowątkowy nie potrzebuje nagłówków COOP/COEP — działa na zwykłym hostingu statycznym (GitHub Pages, dowolny serwer HTTP).
-
-Wymagane są szablony eksportu Godota **4.7.2** dla Web (`web_nothreads_release.zip`) w katalogu szablonów edytora
-(Windows: `%APPDATA%\Godot\export_templates\4.7.2.stable\`). Źródło: oficjalne wydanie `4.7.2-stable` na GitHubie; sumę sprawdź w `SHA512-SUMS.txt` z tego samego wydania.
-
-```bat
-"%GODOT_BIN%" --headless --path . --import
-"%GODOT_BIN%" --headless --path . --export-release "Web" build/web/index.html
-python -m http.server 8060 --bind 127.0.0.1 --directory build/web
-```
-
-Build trafia do `build/web/` — katalog jest ignorowany przez Git i **nigdy nie jest commitowany**; w CI powstaje jako artefakt Pages.
-Gra otwarta przez `file://` nie wystartuje — potrzebny jest serwer HTTP (`index.wasm` musi mieć typ `application/wasm`).
-
-**Smoke test po każdym eksporcie** (w przeglądarce, na `http://127.0.0.1:8060/`):
-
-1. Konsola: tylko trzy wiersze startowe Godota, zero `ERROR`; wszystkie żądania `200`.
-2. Faza PLAN widoczna, oś czasu ukryta.
-3. Klik w kamerę obraca ją; przeciągnięcie węzła i kamery zmienia plan; upuszczenie kamery na trasę daje czerwony komunikat.
-4. `Uruchom noc` → plan domyślny kończy się `DANE WYKRADZIONE — tick 40`.
-5. `Wróć do planu`, sama kamera na (12,9) w dół → nadal `DANE WYKRADZIONE — tick 40` (w logu `MARKED`); potem węzeł 3 z (16,7) na (16,8) → `OBIEKT ZABEZPIECZONY — tick 32`, w logu `guard_alarm`.
-6. Klik w oś czasu w nocy przewija przebieg; Spacja nie przewija strony.
+Projekt i wykonanie: **Proch PC (PPC)**.
 
 ## Jak grać
 
@@ -138,17 +90,127 @@ Trzy zakończenia silnika L0 (wykrycie w 38 ticku, sukces intruza w 40, limit ti
 
 ### Co widać na ekranie
 
-Nad planszą: pasek poziomów (aktywny oznaczony `●`). Plansza 20 × 20 po lewej: ciemna podłoga, obrys granicy, trasy intruzów zaznaczone komórka po komórce (komórka zmienia odcień dopiero wtedy, gdy przeszli ją wszyscy intruzi, którzy mają ją na trasie), waypointy patroli z pogrubionym aktualnym celem (każdy strażnik w swoim kolorze), żółty marker celu, kamera i strażnicy ze znacznikiem kierunku. Przy kilku strażnikach albo intruzach każdy ma na sobie swój numer. Stożki widzenia zmieniają kolor razem ze stanem strażnika: żółty w `PATROL`, jaśniejszy w `SUSPICION`, czerwony w `ALARM`. W fazie planowania nad planszą są dodatkowo numery węzłów, przerywane ścieżki patroli (strażnik chodzi najpierw w osi X, potem w osi Y) i obrys przeciąganego elementu.
+Nad planszą: pasek poziomów (aktywny oznaczony `●`). Plansza 20 × 20 po lewej: ciemna podłoga, obrys granicy, trasy intruzów zaznaczone komórka po komórce (komórka zmienia odcień dopiero wtedy, gdy przeszli ją wszyscy niewykryci intruzi, którzy mają ją na trasie), waypointy patroli z pogrubionym aktualnym celem (każdy strażnik w swoim kolorze), żółty marker celu, kamera i strażnicy ze znacznikiem kierunku. Przy kilku strażnikach albo intruzach każdy ma na sobie swój numer. Stożki widzenia zmieniają kolor razem ze stanem strażnika: żółty w `PATROL`, jaśniejszy w `SUSPICION`, czerwony w `ALARM`. W fazie planowania nad planszą są dodatkowo numery węzłów, przerywane ścieżki patroli (strażnik chodzi najpierw w osi X, potem w osi Y) i obrys przeciąganego elementu.
 
 HUD po prawej: komunikat końcowy z perspektywy obrońcy (zielony — obiekt zabezpieczony, czerwony — dane wykradzione, z numerem intruza przy kilku, pomarańczowy — limit ticków), podtytuł fazy albo czerwony powód odrzuconej edycji, status `PAUSED` / `RUNNING` / `FINISHED` z tickiem i tempem, stany wszystkich strażników i intruzów, legenda sterowania dla bieżącej fazy oraz panel dziesięciu ostatnich zdarzeń w kolejności chronologicznej. W fazie planowania panel statusu pokazuje poziom i jego opis, węzły każdego patrolu, pozycję i kierunek kamery, trasy i cele intruzów oraz limit ticków.
 
 **Cofanie i przewijanie.** Klawisz `,` cofa symulację o jeden tick, `Home` i `End` skaczą na początek i koniec przebiegu, a kliknięcie w oś czasu przewija do wskazanego ticka. Nie ma tu historii stanów ani mechanizmu undo — działa to **dzięki determinizmowi rdzenia**: „idź do ticka N" to świeża `Simulation` na danych tej nocy (kopii planu z chwili uruchomienia) i dokładnie N kroków. Ten sam scenariusz zawsze daje ten sam przebieg, więc odtworzony tick jest identyczny z oryginalnym. Po zakończonym incydencie można się cofnąć przed moment wykrycia, zwolnić do 0,5× i obejrzeć decyzję strażnika jeszcze raz — stan przestaje być terminalny i przebieg da się doprowadzić do końca ponownie.
 
-**Oś czasu pod planszą.** Pasek pokazuje, gdzie w przebiegu jesteśmy i kiedy coś się działo: pomarańczowe kreski to ticki decyzji, czerwona to zakończenie, biała to bieżący tick. Oś obejmuje domyślnie pierwsze 40 ticków — incydenty L0 kończą się w okolicach 20–40 ticka, a limit scenariusza wynosi 400, więc rozciąganie osi do limitu ścisnęłoby cały przebieg w lewy margines. Gdy przebieg wyjdzie poza horyzont, ten się podwaja.
+**Oś czasu pod planszą.** Pasek pokazuje, gdzie w przebiegu jesteśmy i kiedy coś się działo: pomarańczowe kreski to ticki decyzji, czerwona to zakończenie, biała to bieżący tick. Oś obejmuje co najmniej 40 ticków, a od razu całą najdłuższą trasę intruza — noc nie może trwać dłużej, bo intruz robi krok co tick, więc wynik zawsze mieści się na osi. Limit scenariusza wynosi 400, więc rozciąganie osi do limitu ścisnęłoby cały przebieg w lewy margines.
 
 **Wyróżnienie decyzji.** Gdy w danym ticku wydarzy się coś innego niż rutynowe minięcie waypointu — przejście FSM strażnika, wykrycie przez kamerę, `DETECTED`, `SUCCESS` albo zakończenie przebiegu — komórki podmiotów, których to dotyczy, dostają biały obrys na planszy, a odpowiadające im wpisy w panelu zdarzeń są oznaczone `►`. Dzięki temu widać, że zmiana na mapie i wiersz w logu to ta sama rzecz. Wyróżnienie znika wraz z następnym tickiem, więc przy tempie 0,5× jest wyraźnie czytelne.
 
 Automatyczny przebieg zatrzymuje się sam po osiągnięciu wyniku terminalnego. Restart tworzy świeżą instancję `Simulation` na tym samym planie i czyści panel zdarzeń.
+
+## Jak to jest zbudowane
+
+Godot 4.7 i GDScript, bez pobranych grafik i dźwięków — plansza i aktorzy są rysowani w `_draw()`. Kod dzieli się na **rdzeń symulacji**, który nie zależy od sceny, i **cienką warstwę prezentacji**, która tylko czyta jego stan ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
+
+**Deterministyczny rdzeń.**
+
+- Klasy domenowe rozszerzają `RefCounted`: bez node'ów, `SceneTree`, `delta`, czasu systemowego i losowości. Rdzeń działa i testuje się headless.
+- Stały tick logiczny 10 Hz. Tempo podglądu (0,5× / 1× / 2×) zmienia tylko odstęp między wywołaniami `step()`, nigdy wynik.
+- Pole widzenia na liczbach całkowitych: `dist² ≤ range²`, `dot > 0`, `cross² ≤ dot²` — bez fizyki silnika i bez `atan2()`.
+- Wielu strażników i intruzów, przetwarzanych w stałej kolejności ID w każdej z dziewięciu faz ticka.
+
+**Cofanie czasu bez historii stanów.** Oś czasu przewija noc, budując symulację od zera i wykonując N kroków. Działa to tylko dlatego, że rdzeń jest deterministyczny — determinizm jest tu funkcją gry, nie tylko własnością testów.
+
+**Poziomy jako dane.** Trzy poziomy gry to pliki w `levels/` o zamkniętym zestawie pól; czwarty plik, `l0_incident.json`, służy tylko testom. Liczby z JSON przychodzą jako float, więc parser konwertuje je jawnie i odrzuca wartości niecałkowite zamiast je zaokrąglać. Nowy poziom to nowy plik (patrz „Jak dodać poziom”).
+
+**Jak sprawdzam, że gra robi to, co twierdzę.**
+
+- **Golden logi:** 11 zatwierdzonych, kanonicznych zapisów przebiegów (log zdarzeń + stan końcowy) w `tests/fixtures/`. Czerwony golden log oznacza regresję albo świadomą zmianę reguł — nigdy powód do regeneracji pliku.
+- **Druga, niezależna implementacja reguł** w Pythonie (`tools/replica/`, tylko biblioteka standardowa) odtwarza wszystkie 11 golden logów bajt w bajt: `python tools/replica/check_golden.py`. Zmiana jednej reguły w replice (próg widoczności dla namierzonego intruza 1 → 2) rozjeżdża 4 z 11 logów.
+- **Sondy wyczerpujące w testach:** sama kamera, przy domyślnych patrolach, nie wygrywa w żadnym z 1420 ustawień na poziomie 1, 1396 na poziomie 2 i 1280 w finale. W finale wygrywa 67 z 3184 przesunięć jednego węzła patrolu.
+- **Równoważność przy zmianie rdzenia:** przejście na wielu aktorów sprawdzono porównaniem tick po ticku z wersją sprzed zmiany — 4610 przebiegów, 0 różnic — oraz mutacjami reguł, które musiały zapalić testy.
+- **Testy GdUnit4**, w tym 50 niezależnych przebiegów tego samego planu z identycznym logiem na każdym poziomie. Wynik ostatniego uruchomienia jest w „Testy headless”.
+
+**CI.** Każdy push na `main` uruchamia testy GdUnit4 headless, eksport Web i publikację na GitHub Pages (`.github/workflows/ci.yml`). Build jest jednowątkowy, więc działa na zwykłym hostingu statycznym bez nagłówków COOP/COEP.
+
+**Proces.** Od L1-B każdy etap przed commitem przechodzi recenzję drugiej sesji; zmiany w grze recenzent sprawdza w osobnej kopii repozytorium pełnymi testami, a zależnie od etapu także sondami i buildem Web sprawdzonym myszą w przeglądarce. Od L1-C plan każdego etapu zmieniającego grę jest zatwierdzany przed implementacją. Decyzje i ich uzasadnienia są w [docs/DECISIONS.md](docs/DECISIONS.md), a skrót etapów — w „Historii iteracji”.
+
+## Świadome cięcia
+
+- **Edytor zmienia tylko patrole i kamerę.** Trasy intruzów, zasięgi, liczba strażników i waypointów oraz limit ticków pochodzą z pliku poziomu (`levels/*.json`). Planu gracza nie da się zapisać — zmiana poziomu zaczyna go od planu domyślnego. Wszystkie trzy poziomy są dostępne od razu.
+- **Bez akcji na żywo w trakcie nocy** — gracz planuje i ogląda, noc toczy się sama.
+- Brak pathfindingu: intruz ma kompletną listę komórek, strażnik chodzi regułą „najpierw oś X, potem oś Y". Żadnego AStar, NavMesh ani `NavigationAgent2D`.
+- Brak ścian i pól zablokowanych: w danych scenariusza nie istnieje takie pojęcie, więc nie ma też okluzji ani algorytmu linii widzenia — FOV to czysty test stożka.
+- Brak dźwięku, animacji, shaderów, zapisu, ekonomii, metaprogresji i generowania proceduralnego.
+- Strażnik w stanie `SUSPICION` stoi w miejscu, więc `RETURN` trwa zwykle jeden tick. Przejazd powrotny jest pokryty osobnym testem FSM.
+- Placeholdery wizualne przeskakują między komórkami. Interpolacja byłaby czysto kosmetyczna.
+- **Bez playtestów z graczami.** Projekt zamknięto jako grę do portfolio przed rundą testów; kryteria wymagające ludzi (np. czas powrotu do planu, zrozumienie reguły z ekranu) pozostają niezweryfikowane ([docs/MVP_L0.md](docs/MVP_L0.md)).
+
+## Historia iteracji
+
+| Etap | Co wniósł | Decyzja |
+|---|---|---|
+| L0 | pionowy wycinek: incydent jednego strażnika i jednego intruza, deterministyczny rdzeń bez UI, HUD i golden logi | [docs/MVP_L0.md](docs/MVP_L0.md) |
+| L1-A | faza planowania: edytor patrolu i kamery, powrót z nocy do planu z zachowanym planem | [2026-09-24, L1-A](docs/DECISIONS.md#2026-09-24--interaktywna-faza-planowania-l1-a) |
+| L1-B | build Web na GitHub Pages; tło sceny przestało zjadać kliknięcia myszy (uzupełnienie wpisu L1-A) | [2026-09-24, L1-A](docs/DECISIONS.md#2026-09-24--interaktywna-faza-planowania-l1-a) |
+| L1-C | kamera namierza, strażnik zatrzymuje; sama kamera nie wygrywa w żadnym z 1420 ustawień | [2026-09-24, L1-C](docs/DECISIONS.md#2026-09-24--kamera-namierza-strażnik-zatrzymuje-l1-c) |
+| L1-D | poziom jako dane: `levels/*.json` i ścisły parser | [2026-09-24, E7](docs/DECISIONS.md#2026-09-24--poziom-jako-dane-e7-l1-d) |
+| E4a | rdzeń dla wielu strażników i intruzów; scenariusz 1+1 bajt w bajt jak wcześniej | [2026-09-24, E4a](docs/DECISIONS.md#2026-09-24--rdzeń-dla-wielu-aktorów-e4a) |
+| E4b | format poziomu v2 i poziom 2 „Synchronizacja” | [2026-09-28, E4b](docs/DECISIONS.md#2026-09-28--format-poziomu-v2-i-poziom-l1-synchronizacja-e4b) |
+| I1b | krok testów w CI bez `-d`, z limitem czasu | [2026-09-28, I1b](docs/DECISIONS.md#2026-09-28--krok-testów-w-ci-bez--d-z-limitem-czasu-i1b) |
+| E4c | wielu aktorów na planszy i w edytorze, wybór poziomu | [2026-09-28, E4c](docs/DECISIONS.md#2026-09-28--wielu-aktorów-w-grze-i-wybór-poziomu-e4c) |
+| I3 | poziom 3 „Finał”; oś czasu obejmuje najdłuższą trasę intruza | [2026-09-30, I3](docs/DECISIONS.md#2026-09-30--poziom-3-finał-i-poprawki-planszy-i3) |
+| I4 | README jako case study, zrzuty, wersja w stopce HUD, replika reguł w repozytorium | [2026-09-30, I4](docs/DECISIONS.md#2026-09-30--pakowanie-portfolio-readme-zrzuty-wersja-i-replika-i4) |
+
+## Wymagania
+
+| Element | Wersja |
+|---|---|
+| Godot | **4.7.2.stable.official** (wykryta i używana lokalnie) |
+| Język | GDScript |
+| Framework testów | **GdUnit4 6.2.1**, tag `v6.2.1`, vendorowany w `addons/gdUnit4/` |
+
+Źródło GdUnit4: <https://github.com/godot-gdunit-labs/gdUnit4>, archiwum przypiętego tagu `v6.2.1`.
+
+Plugin jest w repozytorium świadomie — CI i kolejne sesje nie muszą go pobierać. Wersji nie zmieniamy bez wpisu w [docs/DECISIONS.md](docs/DECISIONS.md).
+
+## Otwarcie projektu
+
+1. Uruchom Godot 4.7.x.
+2. **Import** → wskaż `project.godot` w katalogu tego repozytorium.
+3. GdUnit4 jest już zarejestrowany w `project.godot`; zakładka **gdUnitConsole** pojawia się na dolnym panelu edytora.
+
+## Uruchomienie
+
+W edytorze: **F5** (scena główna to `res://scenes/main.tscn`).
+
+Z terminala, podstawiając własną ścieżkę do binarki Godota:
+
+```bash
+"%GODOT_BIN%" --path .
+```
+
+Build Web: <https://emsior.github.io/obiekt84/>.
+
+### Build Web lokalnie
+
+Preset `Web` jest w `export_presets.cfg`: **bez wątków** (`variant/thread_support=false`), bez rozszerzeń natywnych, bez PWA.
+Build jednowątkowy nie potrzebuje nagłówków COOP/COEP — działa na zwykłym hostingu statycznym (GitHub Pages, dowolny serwer HTTP).
+
+Wymagane są szablony eksportu Godota **4.7.2** dla Web (`web_nothreads_release.zip`) w katalogu szablonów edytora
+(Windows: `%APPDATA%\Godot\export_templates\4.7.2.stable\`). Źródło: oficjalne wydanie `4.7.2-stable` na GitHubie; sumę sprawdź w `SHA512-SUMS.txt` z tego samego wydania.
+
+```bat
+"%GODOT_BIN%" --headless --path . --import
+"%GODOT_BIN%" --headless --path . --export-release "Web" build/web/index.html
+python -m http.server 8060 --bind 127.0.0.1 --directory build/web
+```
+
+Build trafia do `build/web/` — katalog jest ignorowany przez Git i **nigdy nie jest commitowany**; w CI powstaje jako artefakt Pages.
+Gra otwarta przez `file://` nie wystartuje — potrzebny jest serwer HTTP (`index.wasm` musi mieć typ `application/wasm`).
+
+**Smoke test po każdym eksporcie** (w przeglądarce, na `http://127.0.0.1:8060/`):
+
+1. Konsola: tylko trzy wiersze startowe Godota, zero `ERROR`; wszystkie żądania `200`.
+2. Faza PLAN widoczna, oś czasu ukryta.
+3. Klik w kamerę obraca ją; przeciągnięcie węzła i kamery zmienia plan; upuszczenie kamery na trasę daje czerwony komunikat.
+4. `Uruchom noc` → plan domyślny kończy się `DANE WYKRADZIONE — tick 40`.
+5. `Wróć do planu`, sama kamera na (12,9) w dół → nadal `DANE WYKRADZIONE — tick 40` (w logu `MARKED`); potem węzeł 3 z (16,7) na (16,8) → `OBIEKT ZABEZPIECZONY — tick 32`, w logu `guard_alarm`.
+6. Klik w oś czasu w nocy przewija przebieg; Spacja nie przewija strony.
 
 ## Testy headless
 
@@ -172,7 +234,7 @@ $env:GODOT_BIN = 'C:\sciezka\do\Godot_v4.7.2-stable_win64_console.exe'
 "%GODOT_BIN%" --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a tests --ignoreHeadlessMode
 ```
 
-Wynik ostatniego uruchomienia: **245 przypadków testowych, 0 błędów, 0 failures, 0 flaky, 0 skipped, 0 orphans, exit code 0.**
+Wynik ostatniego uruchomienia: **246 przypadków testowych, 0 błędów, 0 failures, 0 flaky, 0 skipped, 0 orphans, exit code 0.**
 
 Po dodaniu nowego skryptu z `class_name` (np. `PlanEditor`) trzeba raz odświeżyć cache klas globalnych: `"%GODOT_BIN%" --headless --path . --import`. CI robi ten krok przed testami.
 
@@ -245,58 +307,6 @@ najpierw ustal, czy zmiana zachowania była zamierzona.
 Czułość drugiego testu jest potwierdzona: tymczasowe pole pominięte w `duplicate_data()` zapala go
 z komunikatem wskazującym nazwę pola.
 
-## Zakres L0
-
-- Siatka logiczna 20 × 20, trzymana w pamięci, a nie jako 400 node'ów.
-- Jeden strażnik, cztery waypointy patrolu, FSM `PATROL / SUSPICION / ALARM / RETURN`.
-- Jeden intruz na jawnej trasie, FSM `MOVE / DETECTED / SUCCESS`.
-- Jedna statyczna kamera z polem widzenia liczonym czysto matematycznie (w L0 wykrywała intruza; od L1-C tylko go namierza).
-- Sztywny tick logiczny 10 Hz, niezależny od FPS i renderowania.
-- Event log o stałym schemacie `tick | subject | event | reason`.
-- UI: sterowanie klawiaturą i przyciskami, HUD ze stanem, komunikatem końcowym i panelem zdarzeń.
-- Testy GdUnit4 uruchamiane bez otwierania okna gry.
-
-Incydent z `ScenarioL0.create()` kończy się w 38 ticku wykryciem intruza przez strażnika, trzy komórki przed końcem jego trasy.
-
-## Zakres L1-A
-
-- Faza PLAN: edytor czterech węzłów patrolu (liczba stała) i kamery — przeciąganie i obrót kamery. Edytor zmienia wyłącznie roboczą kopię danych scenariusza; rdzeń dostaje ją przez `Simulation.initialize()` i nic nie wie o UI.
-- Faza RUN: ta sama deterministyczna noc co w L0, z pełnym sterowaniem przebiegiem. Powrót do planu zachowuje plan.
-- Plan domyślny przegrywa, plan referencyjny wygrywa — oba pilnowane golden logami.
-
-## Zakres L1-C
-
-- Reguła „kamera namierza, strażnik zatrzymuje”: kamera nie wykrywa, tylko namierza; namierzony intruz zostaje zatrzymany po jednym ticku widoczności przez strażnika.
-- Patrol zagadki `(10,4) (16,4) (16,7) (10,7)`: sama kamera nie wygrywa w żadnym z 1420 ustawień (test wyczerpujący), plan referencyjny wymaga jednocześnie zmiany patrolu i kamery.
-- Trzy golden logi L0 bez zmian; dwa golden logi zagadki wymienione świadomie (`docs/DECISIONS.md`, 2026-09-24, L1-C).
-
-## Zakres E4a — rdzeń dla wielu aktorów
-
-- Rdzeń obsługuje N strażników × N intruzów i jedną kamerę; w każdej fazie ticka aktorzy są przetwarzani w kolejności ID (`guard_01`, `guard_02`…). Scenariusz 1+1 daje bajt w bajt ten sam przebieg co wcześniej.
-- Strażnik, który podniósł alarm, zatrzymał intruza i jest zajęty — drugi intruz wymaga drugiego strażnika albo innego ułożenia patrolu.
-- Wynik: przegrana, gdy którykolwiek intruz dotrze do celu; wygrana, gdy wszyscy są wykryci.
-- UI, format poziomu i edytor planu nadal obsługują jednego strażnika i jednego intruza — to kolejne kroki E4 (`docs/DECISIONS.md`, 2026-09-24, E4a).
-
-## Zakres E4b — format poziomu v2 i poziom L1
-
-- Format `format_version: 2`: listy `guards` i `intruders`, tytuł i opis poziomu. Format 1 jest dalej wczytywany (`levels/l0_incident.json`), zagadka `levels/puzzle_01.json` przeszła na v2 bez zmiany danych.
-- Poziom L1 „Synchronizacja” (`levels/l1_synchronizacja.json`): dwóch strażników, dwóch intruzów na tej samej drodze, jedna kamera. W planie domyślnym obaj strażnicy zatrzymują pierwszego intruza w tym samym ticku, a drugi dochodzi do celu. Trzy rozwiązania referencyjne, jedno „prawie dobre” i przestrzeń planów (914 z 3184 przesunięć jednego węzła wygrywa, sama kamera 0 z 1396) pilnuje `tests/test_level_l1.gd`.
-- Tempo intruza wynika z długości trasy — format nie ma postoju (`docs/DECISIONS.md`, 2026-09-28, E4b).
-- Gra ładuje nadal tylko zagadkę; wybór poziomu i edycja wielu patroli to E4c.
-
-## Zakres I3 — poziom 3 „Finał”
-
-- Poziom `levels/final.json`: dwóch strażników, trzech intruzów, kamera. Dwaj intruzi dochodzą do skrzyżowania niemal razem — strażnik po alarmie jest zajęty, więc jeden strażnik musi zatrzymać obu w tym samym ticku. Plan domyślny, dwa rozwiązania referencyjne, plan „prawie dobry” i przestrzeń planów (67 z 3184 przesunięć jednego węzła wygrywa, sama kamera 0 z 1280) pilnuje `tests/test_level_final.gd`.
-- Oś czasu od razu obejmuje najdłuższą trasę intruza — wynik zawsze mieści się na osi. Przy kilku strażnikach numer węzła 1 stoi nad komórką. Trasy wykrytych intruzów nie blokują odcienia „przebyta”.
-- Rdzeń bez zmian (`docs/DECISIONS.md`, 2026-09-30, I3).
-
-## Zakres E4c — wielu aktorów w grze i wybór poziomu
-
-- Pasek poziomów nad planszą; lista to `PlanEditor.LEVEL_PATHS`. Zmiana poziomu tylko w planowaniu, zawsze od planu domyślnego.
-- Plansza rysuje wszystkich strażników i intruzów ze snapshotu rdzenia (trasy, cele, węzły, stożki, numery na aktorach); edytor przeciąga węzły każdego strażnika.
-- HUD: tytuł i opis poziomu, wiersz stanu na każdego aktora, przy porażce numer intruza, który uciekł.
-- Rdzeń bez zmian (`docs/DECISIONS.md`, 2026-09-28, E4c).
-
 ## Jak dodać poziom
 
 Poziom to plik JSON w `levels/` (format `format_version: 2`; decyzje: `docs/DECISIONS.md`, 2026-09-24, E7 i 2026-09-28, E4b). Wzór — poziom L1, `levels/l1_synchronizacja.json`:
@@ -357,15 +367,6 @@ print(result["problems"])   # pusta lista = poziom poprawny
 
 Żeby poziom pojawił się w grze, dopisz jego ścieżkę do `PlanEditor.LEVEL_PATHS` (`scripts/presentation/plan_editor.gd`); test `test_every_game_level_parses_with_title` sprawdzi, że plik się wczytuje i ma tytuł. Pliki `levels/*.json` trafiają do buildu Web bez zmian w presecie eksportu.
 
-## Świadome ograniczenia tej iteracji
-
-- **Edytor zmienia tylko patrole i kamerę.** Trasy intruzów, zasięgi, liczba strażników i waypointów oraz limit ticków pochodzą z pliku poziomu (`levels/*.json`). Planu gracza nie da się zapisać — zmiana poziomu zaczyna go od planu domyślnego.
-- Brak pathfindingu: intruz ma kompletną listę komórek, strażnik chodzi regułą „najpierw oś X, potem oś Y". Żadnego AStar, NavMesh ani `NavigationAgent2D`.
-- Brak ścian i pól zablokowanych: w danych scenariusza nie istnieje takie pojęcie, więc nie ma też okluzji ani algorytmu linii widzenia — FOV to czysty test stożka.
-- Brak dźwięku, animacji, shaderów, zapisu, ekonomii, metaprogresji i generowania proceduralnego.
-- Strażnik w stanie `SUSPICION` stoi w miejscu, więc `RETURN` trwa zwykle jeden tick. Przejazd powrotny jest pokryty osobnym testem FSM.
-- Placeholdery wizualne przeskakują między komórkami. Interpolacja byłaby czysto kosmetyczna.
-
 ## Struktura
 
 ```text
@@ -378,6 +379,8 @@ scenes/              main.tscn, level_l0.tscn
 tests/               testy GdUnit4
 tests/fixtures/      jedenaście zatwierdzonych golden logów (trzy wyniki L0, dwa plany zagadki, dwa scenariusze 2×2, dwa plany L1, dwa plany finału)
 docs/                MVP_L0, ARCHITECTURE, DECISIONS, PLAYTEST
+docs/media/          zrzuty ekranu do README (wbudowany Movie Maker Godota)
+tools/replica/       niezależna replika reguł w Pythonie i porównanie z golden logami
 addons/gdUnit4/      vendorowany plugin w przypiętej wersji 6.2.1
 ```
 

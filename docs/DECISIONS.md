@@ -537,3 +537,36 @@ W żadnym przypadku limit `timeout 300` nie zadziałał. Pierwszy przebieg CI po
 - 14 nowych testów, 245 łącznie: 9 w `tests/test_level_final.gd`, 4 w `tests/test_main_scene.gd`, 1 w `tests/test_plan_editor.gd`.
 - Jedyna zmiana istniejącego testu: lista tytułów w `test_level_list_starts_with_default_level` dostaje „Finał”.
 - Gra ma trzy poziomy; `PlanEditor.LEVEL_PATHS` kończy się na `final.json`.
+
+---
+
+## 2026-09-30 — Pakowanie portfolio: README, zrzuty, wersja i replika (I4)
+
+**Kontekst:** I4 z planu domknięcia projektu jako gry do portfolio — pakowanie po ostatnim poziomie (I3). Plan zatwierdził C z warunkami W1–W12. **Logika gry bez zmian:** 0 linii w `scripts/core/`, `scripts/actors/` i `scripts/presentation/`; jedyny nowy kod to stopka w `scripts/ui/hud.gd`.
+
+**Decyzja — README jako case study:**
+
+- Na górze: gra w trzech zdaniach, link do buildu Web, tabela 3 × 3 zrzutów (plan domyślny, jego noc i noc po poprawce na każdym poziomie) i autorstwo „Proch PC (PPC)”.
+- Sekcja „Jak grać” przeniesiona wyżej bez zmian treści, poza dwoma zdaniami nieaktualnymi od I3 (cieniowanie tras liczy tylko niewykrytych intruzów; oś czasu od razu obejmuje najdłuższą trasę). Tabela poziomów jest jedna — ta w „Jak grać”.
+- Nowe sekcje: „Jak to jest zbudowane” (rdzeń, cofanie przez odtworzenie, poziomy jako dane, sposoby weryfikacji, CI, proces), „Świadome cięcia” (dawne „Świadome ograniczenia tej iteracji” plus brak akcji na żywo i brak playtestów) oraz „Historia iteracji” — jeden wiersz na etap z odnośnikiem do wpisu w tym pliku.
+- Siedem sekcji „Zakres …” (L0, L1-A, L1-C, E4a, E4b, I3, E4c) usunięte: w case study czytały się jak dziennik zmian, a ich treść i liczby są we wpisach tego pliku. Nagłówki, do których odsyłają inne dokumenty, zostały.
+
+**Decyzja — zrzuty:** 9 plików PNG 1280 × 800 w `docs/media/`, nagranych wbudowanym Movie Makerem Godota (`--write-movie`, 30 FPS) z czystej kopii commitu `8c91a82` skryptem sterującym spoza repozytorium, bez pobranych narzędzi. Log sterownika w tym samym przebiegu: poziom 1 — tick 40 → 32, poziom 2 — 42 → 40, finał — 25 → 21. Plik `docs/media/.gdignore` wyłącza katalog z importu Godota, więc obrazy nie tworzą plików `*.import` i nie trafiają do buildu. Film AVI i ewentualny GIF zostają poza repozytorium.
+
+**Decyzja — wersja z jednego źródła:** `config/version="1.0"` w `project.godot`. Stopka HUD „v1.0 · Proch PC” czyta ją z `ProjectSettings`, więc w kodzie nie ma numeru wersji. Stopka stoi w lewej kolumnie pod osią czasu (y 768–792), poza planszą, osią z podpisami, paskiem poziomów, panelem zdarzeń i słupkiem HUD; nie łapie myszy ani fokusu.
+
+**Decyzja — replika reguł w repozytorium:** `tools/replica/` (`simn.py`, `check_golden.py`, `README.md`, tylko biblioteka standardowa Pythona). `python tools/replica/check_golden.py` odtwarza bajt w bajt wszystkie 11 golden logów. Twierdzenie z README o niezależnej implementacji da się więc sprawdzić jedną komendą. Replika nie ma kroku w CI — to osobna decyzja, bo zmienia `.github/`.
+
+**Odstępstwo od planu portfolio:** plan przewidywał decyzję właściciela o warunkach udostępniania kodu przed I4. C świadomie pominął ten warunek startu: I4 nie zawiera ani pliku z takimi warunkami, ani zdania o nich w README. Dopisze się je po decyzji właściciela, przed tagiem v1.0.
+
+**Dowody:**
+
+- Pełne GdUnit4 po `--import`, komendą z `ci.yml`: 246/246, 12/12 suit, 0 errors / failures / flaky / skipped / orphans, exit 0 (`report_102`).
+- Mutacja: `config/version` zmieniona w kopii repozytorium → czerwony dokładnie test stopki (1 failure).
+- Replika: 11/11, exit 0, bez `__pycache__`. Zmiana jednej linii golden logu finału (tick 21 → 22) → exit 1; mutacja reguły w replice (próg dla namierzonego intruza 1 → 2) → 4 z 11 logów niezgodne.
+- `--import` w głównym drzewie: `git status` bez plików `*.import`.
+
+**Konsekwencje:**
+
+- 1 nowy test w `tests/test_main_scene.gd` (stopka dla każdego poziomu w planowaniu i po nocy); istniejące testy układu HUD obejmują stopkę bez zmian.
+- Link do strony gry na itch.io i GIF dopisuje się, gdy powstaną.
