@@ -144,17 +144,19 @@ Godot 4.7 i GDScript, bez pobranych grafik i dźwięków — plansza i aktorzy s
 
 | Etap | Co wniósł | Decyzja |
 |---|---|---|
-| L0 | pionowy wycinek: incydent jednego strażnika i jednego intruza, deterministyczny rdzeń bez UI, HUD i golden logi | [docs/MVP_L0.md](docs/MVP_L0.md) |
+| L0 | pionowy wycinek: incydent jednego strażnika i jednego intruza, deterministyczny rdzeń bez UI, HUD i golden logi | [2026-09-21, L0](docs/DECISIONS.md#2026-09-21--vertical-slice-l0-dostęp-prezentacji-do-danych-i-rozmiar-okna) |
 | L1-A | faza planowania: edytor patrolu i kamery, powrót z nocy do planu z zachowanym planem | [2026-09-24, L1-A](docs/DECISIONS.md#2026-09-24--interaktywna-faza-planowania-l1-a) |
 | L1-B | build Web na GitHub Pages; tło sceny przestało zjadać kliknięcia myszy (uzupełnienie wpisu L1-A) | [2026-09-24, L1-A](docs/DECISIONS.md#2026-09-24--interaktywna-faza-planowania-l1-a) |
 | L1-C | kamera namierza, strażnik zatrzymuje; sama kamera nie wygrywa w żadnym z 1420 ustawień | [2026-09-24, L1-C](docs/DECISIONS.md#2026-09-24--kamera-namierza-strażnik-zatrzymuje-l1-c) |
 | L1-D | poziom jako dane: `levels/*.json` i ścisły parser | [2026-09-24, E7](docs/DECISIONS.md#2026-09-24--poziom-jako-dane-e7-l1-d) |
+| L1-E | protokół ślepej sesji testowej w przeglądarce (`docs/PLAYTEST.md`); playtesty się nie odbyły | [2026-10-03, I5](docs/DECISIONS.md#2026-10-03--projekt-zamknięty-jako-gra-do-portfolio-i5) |
 | E4a | rdzeń dla wielu strażników i intruzów; scenariusz 1+1 bajt w bajt jak wcześniej | [2026-09-24, E4a](docs/DECISIONS.md#2026-09-24--rdzeń-dla-wielu-aktorów-e4a) |
 | E4b | format poziomu v2 i poziom 2 „Synchronizacja” | [2026-09-28, E4b](docs/DECISIONS.md#2026-09-28--format-poziomu-v2-i-poziom-l1-synchronizacja-e4b) |
 | I1b | krok testów w CI bez `-d`, z limitem czasu | [2026-09-28, I1b](docs/DECISIONS.md#2026-09-28--krok-testów-w-ci-bez--d-z-limitem-czasu-i1b) |
 | E4c | wielu aktorów na planszy i w edytorze, wybór poziomu | [2026-09-28, E4c](docs/DECISIONS.md#2026-09-28--wielu-aktorów-w-grze-i-wybór-poziomu-e4c) |
 | I3 | poziom 3 „Finał”; oś czasu obejmuje najdłuższą trasę intruza | [2026-09-30, I3](docs/DECISIONS.md#2026-09-30--poziom-3-finał-i-poprawki-planszy-i3) |
 | I4 | README jako case study, zrzuty, wersja w stopce HUD, replika reguł w repozytorium | [2026-09-30, I4](docs/DECISIONS.md#2026-09-30--pakowanie-portfolio-readme-zrzuty-wersja-i-replika-i4) |
+| I5 | zamknięcie projektu jako gry do portfolio (v1.0) | [2026-10-03, I5](docs/DECISIONS.md#2026-10-03--projekt-zamknięty-jako-gra-do-portfolio-i5) |
 
 ## Wymagania
 

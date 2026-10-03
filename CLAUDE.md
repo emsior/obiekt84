@@ -6,9 +6,9 @@ Te zasady obowiązują w każdej kolejnej sesji pracy nad tym repozytorium.
 
 - **To repo jest jedynym źródłem prawdy gry:** `E:\OBJEKT\obiekt84`. Stara linia z `D:\obiekt84` (2 commity, własny runner, `sim/`) leży w `D:\_archive\obiekt84_old_v0` — **nie pracować tam, nie scalać stamtąd kodu**.
 - Repo zdalne: `github.com/emsior/obiekt84` (publiczne po pierwszym pushu). Push wyłącznie skryptem `D:\_archive\OBIEKT84_SYNC_I_PUSH.ps1`, uruchamianym ręcznie przez właściciela.
-- **To 8-tygodniowy test komercyjno-projektowy, nie projekt bez końca.** Bramka GO/KILL: **16.11.2026**. Plan: `PLAN_OBIEKT84_od-konca_v0.md` (projekt „PROCH PC company" / `workspace\Claude outputs\`).
+- **Projekt zamknięty 03.10.2026 jako gra do portfolio (v1.0).** Decyzja właściciela z 28.09: bramka GO/KILL 16.11 i playtesty wypadły (`docs/DECISIONS.md`, wpis I5). Nowe prace tylko na wyraźne polecenie właściciela.
 - Priorytet dochodowy właściciela to DaaS Engine (`D:\daas-engine`). Gra jest **drugim torem**. Nie proponuj przenoszenia czasu z DaaS tutaj.
-- Stos: **Godot 4.7.2** (`C:\Users\proch\Desktop\Godot_v4.7.2-stable_win64_console.exe`), GDScript, **GdUnit4 6.2.1**. Baza testów 23.09: **107/107** (6 suit, headless).
+- Stos: **Godot 4.7.2** (`C:\Users\proch\Desktop\Godot_v4.7.2-stable_win64_console.exe`), GDScript, **GdUnit4 6.2.1**. Baza testów przy zamknięciu (v1.0): **246/246** (12 suit, headless, `report_102` z 30.09).
 - Testy z terminala:
   `godot --headless --path . -s -d res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests --ignoreHeadlessMode -c`
 
@@ -62,3 +62,9 @@ Priorytetem jest **działający i deterministyczny L0**, nie architektura pod pr
 
 - **Nie zmieniać wersji GdUnit4 bez decyzji zapisanej w `docs/DECISIONS.md`.** Wersja jest przypięta do tagu `v6.2.1`.
 - Nie pobierać assetów graficznych ani dźwiękowych. Placeholdery robimy z node'ów Godota i `_draw()`.
+
+## Następna sesja
+
+- **Projekt zamknięty (v1.0, 03.10.2026).** Bez polecenia właściciela nie ma zakresu pracy: nie zmieniaj kodu, testów, poziomów ani dokumentów (poza aktualizacją tej sekcji na koniec sesji, której wymaga launcher).
+- Jeśli właściciel zleci weryfikację po swoim pushu: `gh run list --limit 3` (ostatni przebieg CI zielony: testy, eksport Web, Pages), potem gra na <https://emsior.github.io/obiekt84/> samą myszą na trzech poziomach — plan domyślny przegrywa, poprawka z README wygrywa.
+- Otwarte decyzje właściciela (push, licencja, itch.io, tag `v1.0`, `-d` w komendzie testów wyżej) — lista „Czeka na użytkownika” w pliku koordynacji poza repo.

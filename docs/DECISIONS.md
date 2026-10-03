@@ -570,3 +570,43 @@ W żadnym przypadku limit `timeout 300` nie zadziałał. Pierwszy przebieg CI po
 
 - 1 nowy test w `tests/test_main_scene.gd` (stopka dla każdego poziomu w planowaniu i po nocy); istniejące testy układu HUD obejmują stopkę bez zmian.
 - Link do strony gry na itch.io i GIF dopisuje się, gdy powstaną.
+
+---
+
+## 2026-10-03 — Projekt zamknięty jako gra do portfolio (I5)
+
+**Kontekst:** 28.09 właściciel zdecydował, że OBIEKT '84 zamykamy jako skończoną grę do portfolio, zamiast prowadzić go do bramki GO/KILL 16.11. Plan przewidywał iteracje I1–I5 (plus I1b dla CI); to ostatnia z nich i kodu nie zmienia.
+
+**Stan w chwili zamknięcia (v1.0):** kod gry z commita `8170c30` (I4) plus ten wpis dokumentacyjny.
+
+- **Trzy poziomy z plików danych.** Każdy ma plan domyślny, który przegrywa, i rozwiązanie sprawdzone testem:
+
+  | Poziom | Plik | Lekcja |
+  |---|---|---|
+  | 1 · Kamera i patrol | `levels/puzzle_01.json` | kamera namierza, strażnik zatrzymuje |
+  | 2 · Synchronizacja | `levels/l1_synchronizacja.json` | strażnik po alarmie jest zajęty |
+  | 3 · Finał | `levels/final.json` | jeden strażnik zatrzymuje dwóch intruzów w jednym ticku |
+
+- **Rdzeń:**
+  - deterministyczny, klasy `RefCounted`, tick 10 Hz;
+  - wielu strażników i wielu intruzów, jedna kamera;
+  - FOV całkowitoliczbowy;
+  - przewijanie przez odtworzenie przebiegu.
+- **Testy:** GdUnit4 246/246 (12 suit, 0 errors / failures / flaky / skipped / orphans, `report_102` — ostatni pełny przebieg, I4, 30.09), 11 golden logów. Replika reguł w Pythonie (`tools/replica/check_golden.py`) odtwarza wszystkie 11 bajt w bajt (11/11, exit 0, uruchomiona ponownie 03.10).
+- **Publikacja:** CI — testy bez `-d` z limitem czasu, eksport Web, GitHub Pages. Strona na itch.io i tag `v1.0` — po stronie właściciela.
+
+**Świadomie nieprzetestowane** — wymaga ludzi, a playtesty wypadły razem z GO/KILL:
+
+- czas powrotu do planu < 20 s z perspektywy gracza (MVP, L1-A) — technicznie to jeden klawisz albo przycisk; pomiaru P2a nie było;
+- czy gracz rozumie z ekranu regułę „kamera namierza — strażnik zatrzymuje” (MVP, L1-C, pytania Q1–Q2);
+- czy bez briefingu czytelne są reguła „zajęty strażnik” (poziom 2) i podwójne zatrzymanie (finał);
+- ryzyko, że faza RUN jest nudna: gracz ogląda noc, na którą nie ma już wpływu. Nigdy nie zmierzone.
+
+**Dlaczego nie było decyzji GO/KILL:** bramka 16.11 miała rozstrzygnąć o dalszym czasie na grę na podstawie playtestów i zapisów. Po decyzji z 28.09 gra jest zamknięta niezależnie od wyniku, więc bramka nie ma czego rozstrzygać. `docs/PLAYTEST.md` — protokół ślepej sesji w przeglądarce z etapu L1-E (24.09), który nie miał osobnego wpisu w tym pliku — zostaje w repo jako gotowe narzędzie na wypadek powrotu do projektu.
+
+**Konsekwencje:**
+
+- `docs/MVP_L0.md`: dwa kryteria `[ ]` z adnotacją „Nierozstrzygnięte”, bez zmiany na `[x]`.
+- `CLAUDE.md`: status projektu, baza testów i sekcja „Następna sesja” — polecenie właściciela z akceptacji planu portfolio 28.09. Lista „poza zakresem” bez zmian.
+- `README.md`, „Historia iteracji”: wiersze L1-E i I5, wiersz L0 z odnośnikiem do tego pliku.
+- Nowe prace nad grą tylko na wyraźne polecenie właściciela.
