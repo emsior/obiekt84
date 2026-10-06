@@ -1,5 +1,7 @@
 # OBIEKT '84
 
+**English:** [README.en.md](README.en.md)
+
 **Gra logiczna o planowaniu ochrony.** Bronisz tajnego obiektu przed intruzami, którzy idą jawnymi, stałymi trasami. Rozstawiasz patrole strażników i kamerę, uruchamiasz noc, patrzysz, gdzie obrona pękła, i poprawiasz plan. Symulacja jest deterministyczna: ten sam plan zawsze daje tę samą noc.
 
 **Zagraj w przeglądarce:** <https://emsior.github.io/obiekt84/> — nic nie trzeba instalować, wystarczy mysz (z klawiatury przydaje się najwyżej Spacja).
