@@ -389,3 +389,7 @@ addons/gdUnit4/      vendorowany plugin w przypiętej wersji 6.2.1
 ```
 
 Granicę między rdzeniem a prezentacją opisuje [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Licencja
+
+Kod i dane gry: [MIT](LICENSE) (Proch PC). Składniki obce zachowują własne licencje: GdUnit4 w `addons/gdUnit4/` (MIT, plik `addons/gdUnit4/LICENSE`) i czcionki DejaVu w `assets/fonts/` (licencja Bitstream Vera, plik `assets/fonts/LICENSE_DejaVu.txt`).

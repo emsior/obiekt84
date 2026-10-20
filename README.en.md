@@ -110,6 +110,10 @@ python tools/replica/check_golden.py
 - The placeholder graphics jump from cell to cell; interpolation would be purely cosmetic.
 - **No playtests with players.** The project was closed as a portfolio game before a round of tests, so the criteria that need people — such as how quickly a player gets back to the plan, or whether the rule is clear from the screen — remain unverified. See the [closing entry (I5) in docs/DECISIONS.md](docs/DECISIONS.md#2026-10-03--projekt-zamknięty-jako-gra-do-portfolio-i5).
 
+## License
+
+Game code and data: [MIT](LICENSE) (Proch PC). Third-party components keep their own licenses: GdUnit4 in `addons/gdUnit4/` (MIT, `addons/gdUnit4/LICENSE`) and the DejaVu fonts in `assets/fonts/` (Bitstream Vera license, `assets/fonts/LICENSE_DejaVu.txt`).
+
 ---
 
 Made by **Proch PC (PPC)**.
